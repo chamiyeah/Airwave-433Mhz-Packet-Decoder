@@ -25,6 +25,21 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
+## Install a release
+
+Download and extract an Airwave release archive, then install its isolated Python environment:
+
+```sh
+cd airwave
+sudo ./install.sh
+cd /opt/airwave
+./start.sh
+```
+
+Open <http://127.0.0.1:8000>. Run `start.sh` as your regular user, not with `sudo`. `rtl_433` must already be installed and available on that user's `PATH`. Use `AIRWAVE_PORT=8080 ./start.sh` to choose another port. To expose the web UI to other machines, set `AIRWAVE_HOST=0.0.0.0`; only do this on a trusted network.
+
+To package the current source for release, run `./release.sh`. It creates `dist/airwave-0.1.0.tar.gz`; set `AIRWAVE_VERSION` to change the archive version.
+
 Open <http://127.0.0.1:8000>, choose a receiver source and capture mode, then connect. Remote RTL-TCP uses the server address and port (usually `1234`). Local USB opens an RTL-SDR attached to the machine running this app; select its device index (usually `0`). The device cannot be in use by another process. The 433 MHz mode tunes to 433.92 MHz. **Other RF band** adds general-purpose presets centered at 315, 418, 868.3, and 915 MHz; the 868 and 915 profiles use a 1.024 MS/s sample rate. Utility mode offers two protocol-focused profiles:
 
 - ERT for North American utility meters at 915 MHz, with the ERT SCM/IDM decoders enabled.
