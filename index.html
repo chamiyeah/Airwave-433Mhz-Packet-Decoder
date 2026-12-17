@@ -102,17 +102,23 @@
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 17px; }
     .section-heading h2 { margin: 0; font: 600 17px var(--display); }
     .section-index { color: #879188; font: 10px var(--mono); }
-    .capture-options { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 17px; }
+    .capture-options { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 17px; flex-wrap: wrap; }
     .mode-switch { display: inline-flex; gap: 3px; padding: 3px; background: #e2e8de; border: 1px solid #d5dcd2; border-radius: 6px; }
     .mode-option { min-height: 34px; padding: 0 15px; color: #647168; background: transparent; border: 0; border-radius: 4px; font: 500 11px var(--display); }
     .mode-option[aria-pressed="true"] { color: #f1f5ed; background: var(--forest); }
     .mode-option:disabled { opacity: .6; cursor: not-allowed; }
+    .source-option { min-height: 34px; padding: 0 13px; color: #647168; background: transparent; border: 0; border-radius: 4px; font: 500 11px var(--display); }
+    .source-option[aria-pressed="true"] { color: #f1f5ed; background: var(--forest); }
+    .source-option:disabled { opacity: .6; cursor: not-allowed; }
     .profile-field { display: flex; align-items: center; gap: 10px; }
     .profile-field[hidden] { display: none; }
     .profile-field span { margin: 0; white-space: nowrap; }
     .profile-field select { min-width: 240px; height: 38px; padding: 0 30px 0 11px; color: var(--ink); background: rgba(255,255,255,.62); border: 1px solid #d5dcd2; border-radius: 5px; font: 11px var(--sans); }
     .profile-field select:disabled { opacity: .65; }
     .connection-form { display: grid; grid-template-columns: minmax(220px, 1fr) 150px auto; align-items: end; gap: 14px; }
+    .remote-fields { display: grid; grid-template-columns: minmax(220px, 1fr) 150px; gap: 14px; grid-column: 1 / 3; }
+    .remote-fields[hidden], .local-device-field[hidden] { display: none; }
+    .local-device-field { grid-column: 1 / 3; }
     .field label { display: block; margin-bottom: 7px; color: #6f7a71; font: 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
     .field input {
       width: 100%; height: 44px; padding: 0 13px; color: var(--ink); background: rgba(255,255,255,.62);
@@ -206,6 +212,8 @@
       .capture-options { align-items: stretch; flex-direction: column; }
       .profile-field { justify-content: space-between; }
       .profile-field select { min-width: 0; width: min(64%, 280px); }
+      .remote-fields { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+      .local-device-field { grid-column: 1 / -1; }
       .connection-form { grid-template-columns: minmax(0, 1fr) 110px; }
       .connect-button { grid-column: 1 / -1; width: 100%; }
       .overview { grid-template-columns: 1fr; gap: 30px; }
@@ -280,6 +288,10 @@
           <span class="section-index">01 / SOURCE</span>
         </div>
         <div class="capture-options">
+          <div class="mode-switch" role="group" aria-label="Receiver source">
+            <button class="source-option" id="source-remote" type="button" data-source="remote" aria-pressed="true">Remote RTL-TCP</button>
+            <button class="source-option" id="source-usb" type="button" data-source="usb" aria-pressed="false">Local USB</button>
+          </div>
           <div class="mode-switch" role="group" aria-label="Decoder mode">
             <button class="mode-option" id="mode-433" type="button" data-mode="433" aria-pressed="true">433 MHz</button>
             <button class="mode-option" id="mode-utility" type="button" data-mode="utility" aria-pressed="false">Utility meter</button>
@@ -293,13 +305,19 @@
           </label>
         </div>
         <form class="connection-form" id="connection-form">
-          <div class="field">
-            <label for="host">RTL-TCP address</label>
-            <input id="host" name="host" class="mono-input" placeholder="192.168.1.42 or receiver.local" autocomplete="url" required maxlength="253">
+          <div class="remote-fields" id="remote-fields">
+            <div class="field">
+              <label for="host">RTL-TCP address</label>
+              <input id="host" name="host" class="mono-input" placeholder="192.168.1.42 or receiver.local" autocomplete="url" required maxlength="253">
+            </div>
+            <div class="field">
+              <label for="port">Port</label>
+              <input id="port" name="port" class="mono-input" type="number" min="1" max="65535" value="1234" required>
+            </div>
           </div>
-          <div class="field">
-            <label for="port">Port</label>
-            <input id="port" name="port" class="mono-input" type="number" min="1" max="65535" value="1234" required>
+          <div class="field local-device-field" id="local-device-field" hidden>
+            <label for="device-index">RTL-SDR device index</label>
+            <input id="device-index" name="device-index" class="mono-input" type="number" min="0" max="255" value="0" required>
           </div>
           <button class="connect-button" id="connect-button" type="submit"><span class="button-icon" aria-hidden="true">↗</span><span id="button-label">Connect receiver</span></button>
         </form>
@@ -364,6 +382,9 @@
     const form = document.querySelector("#connection-form");
     const hostInput = document.querySelector("#host");
     const portInput = document.querySelector("#port");
+    const deviceIndexInput = document.querySelector("#device-index");
+    const remoteFields = document.querySelector("#remote-fields");
+    const localDeviceField = document.querySelector("#local-device-field");
     const biasToggle = document.querySelector("#biastee-toggle");
     const biasState = document.querySelector("#bias-state");
     const connectButton = document.querySelector("#connect-button");
@@ -376,6 +397,7 @@
     const packetList = document.querySelector("#packet-list");
     const emptyState = document.querySelector("#empty-state");
     const searchInput = document.querySelector("#search");
+    const sourceButtons = [...document.querySelectorAll(".source-option")];
     const modeButtons = [...document.querySelectorAll(".mode-option")];
     const profileField = document.querySelector("#profile-field");
     const profileSelect = document.querySelector("#meter-profile");
@@ -395,6 +417,7 @@
     let captureState = "idle";
     let packetCount = 0;
     let activeTarget = false;
+    let selectedSource = "remote";
     let selectedMode = "433";
     let feedExpanded = false;
     let currentPage = 0;
@@ -432,6 +455,24 @@
         button.setAttribute("aria-pressed", String(button.dataset.mode === selectedMode));
         button.disabled = activeTarget;
       });
+    }
+
+    function updateSourceDisplay() {
+      const local = selectedSource === "usb";
+      remoteFields.hidden = local;
+      localDeviceField.hidden = !local;
+      hostInput.required = !local;
+      portInput.required = !local;
+      hostInput.disabled = activeTarget || local;
+      portInput.disabled = activeTarget || local;
+      deviceIndexInput.disabled = activeTarget || !local;
+      sourceButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.source === selectedSource));
+        button.disabled = activeTarget;
+      });
+      serverTarget.textContent = activeTarget
+        ? local ? `LOCAL USB · DEVICE ${deviceIndexInput.value}` : `${hostInput.value || "RTL-TCP"}:${portInput.value}`
+        : local ? `LOCAL USB · DEVICE ${deviceIndexInput.value}` : "AWAITING RECEIVER";
     }
 
     function packetTime(packet) {
@@ -544,15 +585,20 @@
 
     function updateStatus(status) {
       captureState = status.state || "idle";
-      activeTarget = Boolean(status.host && status.port);
+      activeTarget = ["running", "switching", "stopping"].includes(captureState)
+        || (captureState === "error" && (status.source === "usb" || Boolean(status.host && status.port)));
+      if (status.source) selectedSource = status.source;
+      if (status.host) hostInput.value = status.host;
+      if (status.port) portInput.value = String(status.port);
+      if (Number.isInteger(status.device_index)) deviceIndexInput.value = String(status.device_index);
       if (status.mode) selectedMode = status.mode;
       if (status.meter_profile) profileSelect.value = status.meter_profile;
       updateModeDisplay();
+      updateSourceDisplay();
       topStatus.dataset.state = captureState;
       const labels = { idle: "Not connected", running: "Receiver active", switching: "Updating bias tee", stopping: "Stopping capture", error: "Connection issue" };
       statusLabel.textContent = labels[captureState] || "Not connected";
       signalState.textContent = captureState === "running" ? "Monitoring" : captureState === "switching" ? "Applying power" : captureState === "stopping" ? "Powering down" : captureState === "error" ? "Signal lost" : "Standby";
-      serverTarget.textContent = status.host ? `${status.host}:${status.port}` : "AWAITING RECEIVER";
       buttonLabel.textContent = activeTarget ? "Disconnect receiver" : "Connect receiver";
       connectButton.querySelector(".button-icon").textContent = activeTarget ? "×" : "↗";
       connectButton.disabled = captureState === "switching" || captureState === "stopping";
@@ -583,8 +629,10 @@
           const status = await request("/api/connect", {
             method: "POST",
             body: JSON.stringify({
-              host: hostInput.value.trim(),
-              port: Number(portInput.value),
+              source: selectedSource,
+              host: selectedSource === "remote" ? hostInput.value.trim() : null,
+              port: selectedSource === "remote" ? Number(portInput.value) : null,
+              device_index: Number(deviceIndexInput.value),
               bias_tee: false,
               mode: selectedMode,
               meter_profile: profileSelect.value,
@@ -628,7 +676,12 @@
       selectedMode = button.dataset.mode;
       updateModeDisplay();
     }));
+    sourceButtons.forEach((button) => button.addEventListener("click", () => {
+      selectedSource = button.dataset.source;
+      updateSourceDisplay();
+    }));
     profileSelect.addEventListener("change", updateModeDisplay);
+    deviceIndexInput.addEventListener("input", updateSourceDisplay);
     expandFeedButton.addEventListener("click", () => {
       feedExpanded = !feedExpanded;
       currentPage = 0;

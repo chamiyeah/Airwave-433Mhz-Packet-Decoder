@@ -17,8 +17,10 @@ HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\
 
 
 class ConnectRequest(BaseModel):
-    host: str = Field(min_length=1, max_length=253)
-    port: int = Field(ge=1, le=65535)
+    source: Literal["remote", "usb"] = "remote"
+    host: str | None = Field(default=None, max_length=253)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    device_index: int = Field(default=0, ge=0, le=255)
     bias_tee: bool = False
     mode: Literal["433", "utility"] = "433"
     meter_profile: Literal["ert", "wmbus"] = "ert"
@@ -36,8 +38,10 @@ class CaptureManager:
         self.subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
         self.history: deque[dict[str, Any]] = deque(maxlen=200)
         self.state = "idle"
+        self.source = "remote"
         self.host: str | None = None
         self.port: int | None = None
+        self.device_index = 0
         self.bias_tee = False
         self.mode = "433"
         self.meter_profile = "ert"
@@ -49,8 +53,10 @@ class CaptureManager:
         return {
             "type": "status",
             "state": self.state,
+            "source": self.source,
             "host": self.host,
             "port": self.port,
+            "device_index": self.device_index,
             "bias_tee": self.bias_tee,
             "mode": self.mode,
             "meter_profile": self.meter_profile,
@@ -70,20 +76,28 @@ class CaptureManager:
 
     async def start(
         self,
-        host: str,
-        port: int,
+        source: Literal["remote", "usb"],
+        host: str | None,
+        port: int | None,
+        device_index: int,
         bias_tee: bool = False,
         mode: Literal["433", "utility"] = "433",
         meter_profile: Literal["ert", "wmbus"] = "ert",
     ) -> dict[str, Any]:
-        host = host.strip()
-        if not HOST_PATTERN.fullmatch(host):
-            raise HTTPException(status_code=422, detail="Enter a valid hostname or IP address.")
-        if host.startswith("["):
-            try:
-                ipaddress.IPv6Address(host[1:-1].split("%", 1)[0])
-            except ipaddress.AddressValueError as exc:
-                raise HTTPException(status_code=422, detail="Enter a valid IPv6 address.") from exc
+        if source == "remote":
+            host = (host or "").strip()
+            if not port:
+                raise HTTPException(status_code=422, detail="Enter a valid RTL-TCP port.")
+            if not HOST_PATTERN.fullmatch(host):
+                raise HTTPException(status_code=422, detail="Enter a valid hostname or IP address.")
+            if host.startswith("["):
+                try:
+                    ipaddress.IPv6Address(host[1:-1].split("%", 1)[0])
+                except ipaddress.AddressValueError as exc:
+                    raise HTTPException(status_code=422, detail="Enter a valid IPv6 address.") from exc
+        else:
+            host = None
+            port = None
 
         if self.process and self.process.returncode is None:
             raise HTTPException(status_code=409, detail="A capture is already running.")
@@ -96,12 +110,14 @@ class CaptureManager:
         self.packet_count = 0
         self.host = host
         self.port = port
+        self.source = source
+        self.device_index = device_index
         self.bias_tee = bias_tee
         self.mode = mode
         self.meter_profile = meter_profile
-        return await self._launch(host, port)
+        return await self._launch()
 
-    async def _launch(self, host: str, port: int) -> dict[str, Any]:
+    async def _launch(self) -> dict[str, Any]:
         executable = shutil.which("rtl_433")
         if not executable:
             raise HTTPException(status_code=503, detail="rtl_433 was not found. Install it and restart this app.")
@@ -112,11 +128,12 @@ class CaptureManager:
             mode_options = ["-f", "915M", "-s", "1024k", "-R", "149", "-R", "160", "-R", "161"]
         else:
             mode_options = ["-f", "868.65M", "-s", "1200k", "-R", "104", "-R", "105", "-R", "106", "-R", "107"]
+        device = f"rtl_tcp:{self.host}:{self.port}" if self.source == "remote" else str(self.device_index)
         try:
             self.process = await asyncio.create_subprocess_exec(
                 executable,
                 "-d",
-                f"rtl_tcp:{host}:{port}",
+                device,
                 "-t",
                 f"biastee={int(self.bias_tee)}",
                 "-F",
@@ -138,12 +155,11 @@ class CaptureManager:
         return self.status()
 
     async def set_bias_tee(self, enabled: bool) -> dict[str, Any]:
-        if self.state != "running" or not self.process or not self.host or not self.port:
-            raise HTTPException(status_code=409, detail="Connect to an RTL-TCP receiver before changing bias-tee power.")
+        if self.state != "running" or not self.process:
+            raise HTTPException(status_code=409, detail="Connect a receiver before changing bias-tee power.")
         if enabled == self.bias_tee:
             return self.status()
 
-        host, port = self.host, self.port
         process = self.process
         self.process = None
         self.bias_tee = enabled
@@ -153,7 +169,7 @@ class CaptureManager:
         self.stderr_lines.clear()
         self.last_error = None
         try:
-            return await self._launch(host, port)
+            return await self._launch()
         except HTTPException as exc:
             self.state = "error"
             self.last_error = str(exc.detail)
@@ -162,15 +178,16 @@ class CaptureManager:
 
     async def stop(self) -> dict[str, Any]:
         process = self.process
-        host, port = self.host, self.port
+        source = self.source
+        host, port, device_index = self.host, self.port, self.device_index
         bias_was_on = self.bias_tee
         self.process = None
         self.state = "stopping"
         self.publish(self.status())
         await self._terminate(process)
         self.last_error = None
-        if bias_was_on and host and port:
-            self.last_error = await self._request_bias_tee_off(host, port)
+        if bias_was_on:
+            self.last_error = await self._request_bias_tee_off(source, host, port, device_index)
         self.state = "idle"
         self.host = None
         self.port = None
@@ -188,7 +205,13 @@ class CaptureManager:
                 process.kill()
                 await process.wait()
 
-    async def _request_bias_tee_off(self, host: str, port: int) -> str | None:
+    async def _request_bias_tee_off(
+        self,
+        source: str,
+        host: str | None,
+        port: int | None,
+        device_index: int,
+    ) -> str | None:
         executable = shutil.which("rtl_433")
         if not executable:
             return "Capture stopped, but rtl_433 was unavailable to request bias-tee OFF."
@@ -196,7 +219,7 @@ class CaptureManager:
             process = await asyncio.create_subprocess_exec(
                 executable,
                 "-d",
-                f"rtl_tcp:{host}:{port}",
+                f"rtl_tcp:{host}:{port}" if source == "remote" else str(device_index),
                 "-t",
                 "biastee=0",
                 "-T",
@@ -261,8 +284,10 @@ async def status() -> dict[str, Any]:
 @app.post("/api/connect")
 async def connect(payload: ConnectRequest) -> dict[str, Any]:
     return await manager.start(
+        payload.source,
         payload.host,
         payload.port,
+        payload.device_index,
         payload.bias_tee,
         payload.mode,
         payload.meter_profile,

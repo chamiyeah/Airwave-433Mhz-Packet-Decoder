@@ -23,13 +23,13 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open <http://127.0.0.1:8000>, choose a capture mode, enter the RTL-TCP host and port (usually `1234`), then connect. The 433 MHz mode tunes to 433.92 MHz. Utility mode offers two profiles:
+Open <http://127.0.0.1:8000>, choose a receiver source and capture mode, then connect. Remote RTL-TCP uses the server address and port (usually `1234`). Local USB opens an RTL-SDR attached to the machine running this app; select its device index (usually `0`). The device cannot be in use by another process. The 433 MHz mode tunes to 433.92 MHz. Utility mode offers two profiles:
 
 - ERT for North American utility meters at 915 MHz, with the ERT SCM/IDM decoders enabled.
 - Wireless M-Bus for European meters, centered at 868.65 MHz with supported C/T/S/R/F decoders.
 
 Each profile selects its own sample rate and decoder set. Confirm the meter's radio standard and local frequency regulations before use. Decoded packets appear as JSON events arrive; disconnecting stops the `rtl_433` process.
 
-Bias-tee power starts requested OFF. The switch sends RTL-TCP command `0x0e` through `rtl_433`; changing it briefly restarts capture, and disconnect makes a best-effort OFF request. The RTL-TCP protocol does not report the physical bias-tee state, so use a server build that supports the command and verify the LNA and RF path are suitable before enabling it. The ON action requires confirmation in the interface.
+Bias-tee power starts requested OFF. The switch uses the `rtl_433` tuner setting to request bias-tee power directly for USB or through RTL-TCP command `0x0e` remotely. Changing it briefly restarts capture, and disconnect makes a best-effort OFF request. RTL-TCP does not report the physical bias-tee state, so use a compatible server build and verify the LNA and RF path are suitable before enabling power. The ON action requires confirmation in the interface.
 
 The web server binds to loopback by default. Keep it local unless you intentionally configure network access and protect the interface; it can start a receiver process for the host and port entered in the page.
