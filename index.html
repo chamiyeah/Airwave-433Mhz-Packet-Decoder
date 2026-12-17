@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eef1e8">
-  <title>Airwave | 433 MHz Monitor</title>
+  <title>Airwave | RF Monitor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -102,6 +102,16 @@
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 17px; }
     .section-heading h2 { margin: 0; font: 600 17px var(--display); }
     .section-index { color: #879188; font: 10px var(--mono); }
+    .capture-options { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 17px; }
+    .mode-switch { display: inline-flex; gap: 3px; padding: 3px; background: #e2e8de; border: 1px solid #d5dcd2; border-radius: 6px; }
+    .mode-option { min-height: 34px; padding: 0 15px; color: #647168; background: transparent; border: 0; border-radius: 4px; font: 500 11px var(--display); }
+    .mode-option[aria-pressed="true"] { color: #f1f5ed; background: var(--forest); }
+    .mode-option:disabled { opacity: .6; cursor: not-allowed; }
+    .profile-field { display: flex; align-items: center; gap: 10px; }
+    .profile-field[hidden] { display: none; }
+    .profile-field span { margin: 0; white-space: nowrap; }
+    .profile-field select { min-width: 240px; height: 38px; padding: 0 30px 0 11px; color: var(--ink); background: rgba(255,255,255,.62); border: 1px solid #d5dcd2; border-radius: 5px; font: 11px var(--sans); }
+    .profile-field select:disabled { opacity: .65; }
     .connection-form { display: grid; grid-template-columns: minmax(220px, 1fr) 150px auto; align-items: end; gap: 14px; }
     .field label { display: block; margin-bottom: 7px; color: #6f7a71; font: 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
     .field input {
@@ -193,6 +203,9 @@
       .spectrum { height: 36px; }
       .spectrum-caption { margin-top: 5px; }
       .signal-meta { grid-column: 2; grid-row: 1; }
+      .capture-options { align-items: stretch; flex-direction: column; }
+      .profile-field { justify-content: space-between; }
+      .profile-field select { min-width: 0; width: min(64%, 280px); }
       .connection-form { grid-template-columns: minmax(0, 1fr) 110px; }
       .connect-button { grid-column: 1 / -1; width: 100%; }
       .overview { grid-template-columns: 1fr; gap: 30px; }
@@ -242,7 +255,7 @@
     <main>
       <section class="intro" aria-labelledby="page-title">
         <div>
-          <p class="eyebrow">Live radio telemetry <span aria-hidden="true">/</span> 433 band</p>
+          <p class="eyebrow">Live radio telemetry <span aria-hidden="true">/</span> <span id="mode-description">433 band</span></p>
           <h1 id="page-title">The air, decoded.</h1>
         </div>
         <p class="intro-note">A quiet window into the signals moving around your receiver.</p>
@@ -251,12 +264,12 @@
       <section class="signal-panel" aria-label="Receiver frequency">
         <div>
           <div class="freq-label">Tuned frequency</div>
-          <div class="frequency">433.92 <small>MHz</small></div>
+          <div class="frequency"><span id="frequency-value">433.92</span> <small>MHz</small></div>
         </div>
         <div class="spectrum-wrap" aria-hidden="true">
           <div class="spectrum" id="spectrum"></div>
           <div class="spectrum-rule"></div>
-          <div class="spectrum-caption"><span>433.67 MHz</span><span>250 kHz window</span><span>434.17 MHz</span></div>
+          <div class="spectrum-caption"><span id="spectrum-low">433.795 MHz</span><span id="spectrum-window">250 kHz window</span><span id="spectrum-high">434.045 MHz</span></div>
         </div>
         <div class="signal-meta"><strong id="signal-state">Standby</strong><span id="server-target">AWAITING RECEIVER</span></div>
       </section>
@@ -265,6 +278,19 @@
         <div class="section-heading">
           <h2 id="connect-title">Receiver connection</h2>
           <span class="section-index">01 / SOURCE</span>
+        </div>
+        <div class="capture-options">
+          <div class="mode-switch" role="group" aria-label="Decoder mode">
+            <button class="mode-option" id="mode-433" type="button" data-mode="433" aria-pressed="true">433 MHz</button>
+            <button class="mode-option" id="mode-utility" type="button" data-mode="utility" aria-pressed="false">Utility meter</button>
+          </div>
+          <label class="field profile-field" id="profile-field" hidden>
+            <span>Meter profile</span>
+            <select id="meter-profile">
+              <option value="ert">ERT / North America / 915 MHz</option>
+              <option value="wmbus">Wireless M-Bus / Europe / 868 MHz</option>
+            </select>
+          </label>
         </div>
         <form class="connection-form" id="connection-form">
           <div class="field">
@@ -350,6 +376,14 @@
     const packetList = document.querySelector("#packet-list");
     const emptyState = document.querySelector("#empty-state");
     const searchInput = document.querySelector("#search");
+    const modeButtons = [...document.querySelectorAll(".mode-option")];
+    const profileField = document.querySelector("#profile-field");
+    const profileSelect = document.querySelector("#meter-profile");
+    const frequencyValue = document.querySelector("#frequency-value");
+    const modeDescription = document.querySelector("#mode-description");
+    const spectrumLow = document.querySelector("#spectrum-low");
+    const spectrumWindow = document.querySelector("#spectrum-window");
+    const spectrumHigh = document.querySelector("#spectrum-high");
     const expandFeedButton = document.querySelector("#expand-feed");
     const pagination = document.querySelector("#feed-pagination");
     const previousPageButton = document.querySelector("#previous-page");
@@ -361,6 +395,7 @@
     let captureState = "idle";
     let packetCount = 0;
     let activeTarget = false;
+    let selectedMode = "433";
     let feedExpanded = false;
     let currentPage = 0;
 
@@ -377,6 +412,26 @@
 
     function packetProtocol(packet) {
       return String(packet.model || packet.protocol || "Unknown device");
+    }
+
+    function updateModeDisplay() {
+      const profile = profileSelect.value;
+      const config = selectedMode === "433"
+        ? { frequency: "433.92", description: "433 band", low: "433.795 MHz", window: "250 kHz window", high: "434.045 MHz" }
+        : profile === "ert"
+          ? { frequency: "915.00", description: "North American utility meters", low: "914.488 MHz", window: "1.024 MHz window", high: "915.512 MHz" }
+          : { frequency: "868.65", description: "European utility meters", low: "868.050 MHz", window: "1.2 MHz window", high: "869.250 MHz" };
+      frequencyValue.textContent = config.frequency;
+      modeDescription.textContent = config.description;
+      spectrumLow.textContent = config.low;
+      spectrumWindow.textContent = config.window;
+      spectrumHigh.textContent = config.high;
+      profileField.hidden = selectedMode !== "utility";
+      profileSelect.disabled = activeTarget;
+      modeButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.mode === selectedMode));
+        button.disabled = activeTarget;
+      });
     }
 
     function packetTime(packet) {
@@ -404,7 +459,7 @@
       const model = document.createElement("strong");
       model.textContent = packetProtocol(packet);
       const identity = document.createElement("small");
-      identity.textContent = packet.id ? `ID ${packet.id}${packet.channel ? ` · CH ${packet.channel}` : ""}` : packet.frequency ? `${packet.frequency} MHz` : "433 MHz band";
+      identity.textContent = packet.id ? `ID ${packet.id}${packet.channel ? ` · CH ${packet.channel}` : ""}` : packet.frequency ? `${packet.frequency} MHz` : selectedMode === "utility" ? "Utility meter band" : "433 MHz band";
       device.append(model, identity);
       const protocol = document.createElement("span");
       protocol.className = "packet-protocol";
@@ -490,6 +545,9 @@
     function updateStatus(status) {
       captureState = status.state || "idle";
       activeTarget = Boolean(status.host && status.port);
+      if (status.mode) selectedMode = status.mode;
+      if (status.meter_profile) profileSelect.value = status.meter_profile;
+      updateModeDisplay();
       topStatus.dataset.state = captureState;
       const labels = { idle: "Not connected", running: "Receiver active", switching: "Updating bias tee", stopping: "Stopping capture", error: "Connection issue" };
       statusLabel.textContent = labels[captureState] || "Not connected";
@@ -524,7 +582,13 @@
         } else {
           const status = await request("/api/connect", {
             method: "POST",
-            body: JSON.stringify({ host: hostInput.value.trim(), port: Number(portInput.value), bias_tee: false }),
+            body: JSON.stringify({
+              host: hostInput.value.trim(),
+              port: Number(portInput.value),
+              bias_tee: false,
+              mode: selectedMode,
+              meter_profile: profileSelect.value,
+            }),
           });
           updateStatus(status);
         }
@@ -560,6 +624,11 @@
       currentPage = 0;
       renderPackets();
     });
+    modeButtons.forEach((button) => button.addEventListener("click", () => {
+      selectedMode = button.dataset.mode;
+      updateModeDisplay();
+    }));
+    profileSelect.addEventListener("change", updateModeDisplay);
     expandFeedButton.addEventListener("click", () => {
       feedExpanded = !feedExpanded;
       currentPage = 0;

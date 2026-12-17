@@ -5,7 +5,7 @@ import re
 import shutil
 from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -20,6 +20,8 @@ class ConnectRequest(BaseModel):
     host: str = Field(min_length=1, max_length=253)
     port: int = Field(ge=1, le=65535)
     bias_tee: bool = False
+    mode: Literal["433", "utility"] = "433"
+    meter_profile: Literal["ert", "wmbus"] = "ert"
 
 
 class BiasTeeRequest(BaseModel):
@@ -37,6 +39,8 @@ class CaptureManager:
         self.host: str | None = None
         self.port: int | None = None
         self.bias_tee = False
+        self.mode = "433"
+        self.meter_profile = "ert"
         self.packet_count = 0
         self.last_error: str | None = None
         self.stderr_lines: deque[str] = deque(maxlen=12)
@@ -48,6 +52,8 @@ class CaptureManager:
             "host": self.host,
             "port": self.port,
             "bias_tee": self.bias_tee,
+            "mode": self.mode,
+            "meter_profile": self.meter_profile,
             "packet_count": self.packet_count,
             "error": self.last_error,
         }
@@ -62,7 +68,14 @@ class CaptureManager:
                     pass
             queue.put_nowait(event)
 
-    async def start(self, host: str, port: int, bias_tee: bool = False) -> dict[str, Any]:
+    async def start(
+        self,
+        host: str,
+        port: int,
+        bias_tee: bool = False,
+        mode: Literal["433", "utility"] = "433",
+        meter_profile: Literal["ert", "wmbus"] = "ert",
+    ) -> dict[str, Any]:
         host = host.strip()
         if not HOST_PATTERN.fullmatch(host):
             raise HTTPException(status_code=422, detail="Enter a valid hostname or IP address.")
@@ -84,12 +97,21 @@ class CaptureManager:
         self.host = host
         self.port = port
         self.bias_tee = bias_tee
+        self.mode = mode
+        self.meter_profile = meter_profile
         return await self._launch(host, port)
 
     async def _launch(self, host: str, port: int) -> dict[str, Any]:
         executable = shutil.which("rtl_433")
         if not executable:
             raise HTTPException(status_code=503, detail="rtl_433 was not found. Install it and restart this app.")
+        mode_options: list[str] = []
+        if self.mode == "433":
+            mode_options = ["-f", "433.92M"]
+        elif self.meter_profile == "ert":
+            mode_options = ["-f", "915M", "-s", "1024k", "-R", "149", "-R", "160", "-R", "161"]
+        else:
+            mode_options = ["-f", "868.65M", "-s", "1200k", "-R", "104", "-R", "105", "-R", "106", "-R", "107"]
         try:
             self.process = await asyncio.create_subprocess_exec(
                 executable,
@@ -101,6 +123,7 @@ class CaptureManager:
                 "json",
                 "-M",
                 "time:iso:utc",
+                *mode_options,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -237,7 +260,13 @@ async def status() -> dict[str, Any]:
 
 @app.post("/api/connect")
 async def connect(payload: ConnectRequest) -> dict[str, Any]:
-    return await manager.start(payload.host, payload.port, payload.bias_tee)
+    return await manager.start(
+        payload.host,
+        payload.port,
+        payload.bias_tee,
+        payload.mode,
+        payload.meter_profile,
+    )
 
 
 @app.post("/api/bias-tee")
