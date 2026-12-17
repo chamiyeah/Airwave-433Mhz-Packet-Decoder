@@ -1,5 +1,7 @@
 # Airwave
 
+![Airwave RF monitoring dashboard](src/screenshots/Screenshot%201.jpg)
+
 A small local web interface for connecting to an `rtl_tcp` server and viewing live `rtl_433` decodes. The app runs `rtl_433` on the same machine as the web server and streams its JSON output to the browser.
 
 ## Requirements
