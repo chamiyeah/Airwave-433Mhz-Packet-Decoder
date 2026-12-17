@@ -294,8 +294,18 @@
           </div>
           <div class="mode-switch" role="group" aria-label="Decoder mode">
             <button class="mode-option" id="mode-433" type="button" data-mode="433" aria-pressed="true">433 MHz</button>
+            <button class="mode-option" id="mode-other" type="button" data-mode="other" aria-pressed="false">Other RF band</button>
             <button class="mode-option" id="mode-utility" type="button" data-mode="utility" aria-pressed="false">Utility meter</button>
           </div>
+          <label class="field profile-field" id="band-field" hidden>
+            <span>RF band</span>
+            <select id="band-select">
+              <option value="315">315 MHz</option>
+              <option value="418">418 MHz</option>
+              <option value="868">868 MHz</option>
+              <option value="915">915 MHz</option>
+            </select>
+          </label>
           <label class="field profile-field" id="profile-field" hidden>
             <span>Meter profile</span>
             <select id="meter-profile">
@@ -399,6 +409,8 @@
     const searchInput = document.querySelector("#search");
     const sourceButtons = [...document.querySelectorAll(".source-option")];
     const modeButtons = [...document.querySelectorAll(".mode-option")];
+    const bandField = document.querySelector("#band-field");
+    const bandSelect = document.querySelector("#band-select");
     const profileField = document.querySelector("#profile-field");
     const profileSelect = document.querySelector("#meter-profile");
     const frequencyValue = document.querySelector("#frequency-value");
@@ -439,20 +451,32 @@
 
     function updateModeDisplay() {
       const profile = profileSelect.value;
-      const config = selectedMode === "433"
-        ? { frequency: "433.92", description: "433 band", low: "433.795 MHz", window: "250 kHz window", high: "434.045 MHz" }
-        : profile === "ert"
-          ? { frequency: "915.00", description: "North American utility meters", low: "914.488 MHz", window: "1.024 MHz window", high: "915.512 MHz" }
-          : { frequency: "868.65", description: "European utility meters", low: "868.050 MHz", window: "1.2 MHz window", high: "869.250 MHz" };
+      const generalBands = {
+        "433": { frequency: "433.92", description: "433 band", low: "433.795 MHz", window: "250 kHz window", high: "434.045 MHz" },
+        "315": { frequency: "315.00", description: "315 MHz band", low: "314.875 MHz", window: "250 kHz window", high: "315.125 MHz" },
+        "418": { frequency: "418.00", description: "418 MHz band", low: "417.875 MHz", window: "250 kHz window", high: "418.125 MHz" },
+        "868": { frequency: "868.30", description: "868 MHz band", low: "867.788 MHz", window: "1.024 MHz window", high: "868.812 MHz" },
+        "915": { frequency: "915.00", description: "915 MHz band", low: "914.488 MHz", window: "1.024 MHz window", high: "915.512 MHz" },
+      };
+      const utilityProfiles = {
+        ert: { frequency: "915.00", description: "North American utility meters", low: "914.488 MHz", window: "1.024 MHz window", high: "915.512 MHz" },
+        wmbus: { frequency: "868.65", description: "European utility meters", low: "868.050 MHz", window: "1.2 MHz window", high: "869.250 MHz" },
+      };
+      const config = selectedMode === "utility" ? utilityProfiles[profile] : generalBands[selectedMode];
       frequencyValue.textContent = config.frequency;
       modeDescription.textContent = config.description;
       spectrumLow.textContent = config.low;
       spectrumWindow.textContent = config.window;
       spectrumHigh.textContent = config.high;
+      const otherBandSelected = ["315", "418", "868", "915"].includes(selectedMode);
+      if (otherBandSelected) bandSelect.value = selectedMode;
+      bandField.hidden = !otherBandSelected;
+      bandSelect.disabled = activeTarget;
       profileField.hidden = selectedMode !== "utility";
       profileSelect.disabled = activeTarget;
       modeButtons.forEach((button) => {
-        button.setAttribute("aria-pressed", String(button.dataset.mode === selectedMode));
+        const pressed = button.dataset.mode === selectedMode || (button.dataset.mode === "other" && otherBandSelected);
+        button.setAttribute("aria-pressed", String(pressed));
         button.disabled = activeTarget;
       });
     }
@@ -500,7 +524,7 @@
       const model = document.createElement("strong");
       model.textContent = packetProtocol(packet);
       const identity = document.createElement("small");
-      identity.textContent = packet.id ? `ID ${packet.id}${packet.channel ? ` · CH ${packet.channel}` : ""}` : packet.frequency ? `${packet.frequency} MHz` : selectedMode === "utility" ? "Utility meter band" : "433 MHz band";
+      identity.textContent = packet.id ? `ID ${packet.id}${packet.channel ? ` · CH ${packet.channel}` : ""}` : packet.frequency ? `${packet.frequency} MHz` : selectedMode === "utility" ? "Utility meter band" : `${selectedMode} MHz band`;
       device.append(model, identity);
       const protocol = document.createElement("span");
       protocol.className = "packet-protocol";
@@ -673,9 +697,13 @@
       renderPackets();
     });
     modeButtons.forEach((button) => button.addEventListener("click", () => {
-      selectedMode = button.dataset.mode;
+      selectedMode = button.dataset.mode === "other" ? bandSelect.value : button.dataset.mode;
       updateModeDisplay();
     }));
+    bandSelect.addEventListener("change", () => {
+      selectedMode = bandSelect.value;
+      updateModeDisplay();
+    });
     sourceButtons.forEach((button) => button.addEventListener("click", () => {
       selectedSource = button.dataset.source;
       updateSourceDisplay();

@@ -23,7 +23,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open <http://127.0.0.1:8000>, choose a receiver source and capture mode, then connect. Remote RTL-TCP uses the server address and port (usually `1234`). Local USB opens an RTL-SDR attached to the machine running this app; select its device index (usually `0`). The device cannot be in use by another process. The 433 MHz mode tunes to 433.92 MHz. Utility mode offers two profiles:
+Open <http://127.0.0.1:8000>, choose a receiver source and capture mode, then connect. Remote RTL-TCP uses the server address and port (usually `1234`). Local USB opens an RTL-SDR attached to the machine running this app; select its device index (usually `0`). The device cannot be in use by another process. The 433 MHz mode tunes to 433.92 MHz. **Other RF band** adds general-purpose presets centered at 315, 418, 868.3, and 915 MHz; the 868 and 915 profiles use a 1.024 MS/s sample rate. Utility mode offers two protocol-focused profiles:
 
 - ERT for North American utility meters at 915 MHz, with the ERT SCM/IDM decoders enabled.
 - Wireless M-Bus for European meters, centered at 868.65 MHz with supported C/T/S/R/F decoders.

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
 HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.%]+\])\Z")
+CaptureMode = Literal["433", "315", "418", "868", "915", "utility"]
 
 
 class ConnectRequest(BaseModel):
@@ -22,7 +23,7 @@ class ConnectRequest(BaseModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     device_index: int = Field(default=0, ge=0, le=255)
     bias_tee: bool = False
-    mode: Literal["433", "utility"] = "433"
+    mode: CaptureMode = "433"
     meter_profile: Literal["ert", "wmbus"] = "ert"
 
 
@@ -81,7 +82,7 @@ class CaptureManager:
         port: int | None,
         device_index: int,
         bias_tee: bool = False,
-        mode: Literal["433", "utility"] = "433",
+        mode: CaptureMode = "433",
         meter_profile: Literal["ert", "wmbus"] = "ert",
     ) -> dict[str, Any]:
         if source == "remote":
@@ -121,13 +122,22 @@ class CaptureManager:
         executable = shutil.which("rtl_433")
         if not executable:
             raise HTTPException(status_code=503, detail="rtl_433 was not found. Install it and restart this app.")
-        mode_options: list[str] = []
-        if self.mode == "433":
-            mode_options = ["-f", "433.92M"]
-        elif self.meter_profile == "ert":
+        mode_options: list[str]
+        if self.mode == "utility" and self.meter_profile == "ert":
             mode_options = ["-f", "915M", "-s", "1024k", "-R", "149", "-R", "160", "-R", "161"]
-        else:
+        elif self.mode == "utility":
             mode_options = ["-f", "868.65M", "-s", "1200k", "-R", "104", "-R", "105", "-R", "106", "-R", "107"]
+        else:
+            frequency, sample_rate = {
+                "433": ("433.92M", None),
+                "315": ("315M", None),
+                "418": ("418M", None),
+                "868": ("868.3M", "1024k"),
+                "915": ("915M", "1024k"),
+            }[self.mode]
+            mode_options = ["-f", frequency]
+            if sample_rate:
+                mode_options.extend(["-s", sample_rate])
         device = f"rtl_tcp:{self.host}:{self.port}" if self.source == "remote" else str(self.device_index)
         try:
             self.process = await asyncio.create_subprocess_exec(
