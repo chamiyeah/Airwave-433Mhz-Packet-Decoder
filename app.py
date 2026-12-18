@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
 HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.%]+\])\Z")
+MEASUREMENT_PATTERN = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?:\s+(.+?))?\s*$")
 CaptureMode = Literal["433", "315", "418", "868", "915", "utility"]
 
 
@@ -84,6 +85,29 @@ class PacketHistoryStore:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
+
+    @staticmethod
+    def _parse_measurement(value: Any) -> tuple[float, str] | None:
+        unit = ""
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)):
+            raw_number = value
+        elif isinstance(value, str):
+            match = MEASUREMENT_PATTERN.fullmatch(value)
+            if not match:
+                return None
+            raw_number = match.group(1)
+            unit = (match.group(2) or "").strip()
+        else:
+            return None
+        try:
+            number = float(raw_number)
+        except (OverflowError, ValueError):
+            return None
+        if not math.isfinite(number):
+            return None
+        return number, unit
 
     def _records(self):
         if not self.path.exists():
@@ -152,23 +176,25 @@ class PacketHistoryStore:
             if self.device_key(packet) != device_key:
                 continue
             for key, value in packet.items():
-                if (
-                    key in self.EXCLUDED_FIELDS
-                    or key.endswith("_u")
-                    or isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                ):
+                if key in self.EXCLUDED_FIELDS or key.endswith("_u"):
                     continue
+                parsed = self._parse_measurement(value)
+                if parsed is None:
+                    continue
+                _, embedded_unit = parsed
+                explicit_unit = packet.get(f"{key}_u")
+                unit = str(explicit_unit or embedded_unit)
                 field = fields.setdefault(key, {
                     "key": key,
                     "label": key.replace("_", " "),
-                    "unit": packet.get(f"{key}_u", ""),
+                    "unit": unit,
                     "count": 0,
                 })
                 field["count"] += 1
-                if not field["unit"] and packet.get(f"{key}_u"):
-                    field["unit"] = packet[f"{key}_u"]
+                if explicit_unit:
+                    field["unit"] = str(explicit_unit)
+                elif not field["unit"] and embedded_unit:
+                    field["unit"] = embedded_unit
         return sorted(fields.values(), key=lambda field: (-field["count"], field["label"].casefold()))
 
     def series(self, device_key: str, field: str, time_range: str) -> list[dict[str, Any]]:
@@ -178,14 +204,12 @@ class PacketHistoryStore:
         cutoff = now - self.RANGES[time_range] if time_range != "all" else None
         points = []
         for saved_at, packet in self._records() or ():
-            value = packet.get(field)
-            if (
-                self.device_key(packet) != device_key
-                or isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-            ):
+            if self.device_key(packet) != device_key:
                 continue
+            parsed = self._parse_measurement(packet.get(field))
+            if parsed is None:
+                continue
+            value, _ = parsed
             timestamp = self._parse_time(packet.get("time"), saved_at)
             if cutoff and timestamp < cutoff:
                 continue
