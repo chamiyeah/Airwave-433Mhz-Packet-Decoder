@@ -20,6 +20,9 @@ ENV/
 .env.*
 !.env.example
 
+# Locally recorded packet history
+packets.jsonl
+
 # Tests and tooling
 .pytest_cache/
 .mypy_cache/

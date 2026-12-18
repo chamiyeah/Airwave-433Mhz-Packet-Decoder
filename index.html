@@ -147,6 +147,40 @@
     .error-message { min-height: 18px; margin: 9px 0 0; color: #bb503a; font-size: 12px; }
 
     .overview { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(255px, .75fr); gap: 34px; align-items: start; }
+    .content-tabs { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+    .content-tab { position: relative; min-height: 39px; padding: 0 15px; color: #748077; background: transparent; border: 0; font: 500 12px var(--display); }
+    .content-tab[aria-selected="true"] { color: var(--forest); }
+    .content-tab[aria-selected="true"]::after { position: absolute; right: 10px; bottom: -1px; left: 10px; height: 2px; content: ""; background: var(--forest-light); }
+    .view-panel[hidden], .history-view[hidden] { display: none; }
+    .history-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 17px; }
+    .history-heading h2 { margin: 0; font: 600 19px var(--display); }
+    .history-total, .history-storage, .history-chart-meta { color: #7d887f; font: 10px var(--mono); }
+    .history-layout { display: grid; grid-template-columns: minmax(225px, .72fr) minmax(0, 1.8fr); gap: 28px; align-items: start; }
+    .history-devices { min-width: 0; }
+    .history-search { width: 100%; height: 36px; margin-bottom: 11px; padding: 0 10px; background: rgba(255,255,255,.62); border: 1px solid #dce1d7; border-radius: 4px; outline: none; font-size: 11px; }
+    .history-search:focus { border-color: #4a8062; }
+    .history-device-list { display: flex; max-height: 520px; flex-direction: column; overflow-y: auto; border-top: 1px solid #dfe4dc; }
+    .history-device { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 57px; padding: 8px 10px; color: var(--ink); text-align: left; background: transparent; border: 0; border-bottom: 1px solid #dfe4dc; }
+    .history-device:hover { background: rgba(255,255,255,.42); }
+    .history-device[aria-pressed="true"] { background: #e2eadf; box-shadow: inset 2px 0 var(--forest-light); }
+    .history-device strong { display: block; overflow: hidden; font: 600 11px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+    .history-device small { display: block; margin-top: 4px; color: #7d887f; font: 9px var(--mono); }
+    .history-device-count { color: #53645a; font: 10px var(--mono); }
+    .history-empty-list { padding: 23px 10px; color: #7d887f; font-size: 11px; line-height: 1.5; }
+    .history-chart-panel { min-width: 0; padding: 18px; background: rgba(251,252,248,.72); border: 1px solid #dce1d7; border-radius: 6px; }
+    .history-chart-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 15px; border-bottom: 1px solid #e0e5dc; }
+    .history-chart-toolbar h3 { margin: 0; color: #25372c; font: 600 15px var(--display); }
+    .history-device-subtitle { margin-top: 5px; color: #7d887f; font: 10px var(--mono); }
+    .history-selects { display: flex; gap: 8px; }
+    .history-selects select { max-width: 210px; height: 34px; padding: 0 27px 0 9px; color: var(--ink); background: #fff; border: 1px solid #d5dcd2; border-radius: 4px; font-size: 10px; }
+    .history-chart-wrap { position: relative; min-height: 300px; padding-top: 12px; }
+    .history-chart-wrap[hidden], .history-chart-wrap canvas[hidden] { display: none; }
+    #history-chart { display: block; width: 100%; height: 300px; }
+    #history-chart[hidden], .history-chart-empty[hidden] { display: none; }
+    .history-chart-empty { min-height: 280px; display: grid; place-content: center; color: #7d887f; text-align: center; font-size: 11px; line-height: 1.6; }
+    .history-chart-empty strong { color: #34443a; font: 500 13px var(--display); }
+    .history-chart-meta { display: flex; justify-content: space-between; gap: 12px; padding-top: 11px; border-top: 1px solid #e0e5dc; }
+    .history-chart-meta span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .feed-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin: 0 0 15px; }
     .feed-heading h2 { margin: 0; font: 600 19px var(--display); }
     .feed-actions { display: flex; align-items: center; gap: 10px; }
@@ -217,6 +251,8 @@
       .connection-form { grid-template-columns: minmax(0, 1fr) 110px; }
       .connect-button { grid-column: 1 / -1; width: 100%; }
       .overview { grid-template-columns: 1fr; gap: 30px; }
+      .history-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+      .history-device-list { max-height: 230px; }
       .side-rail { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 22px 0 0; border-top: 1px solid var(--line); border-left: 0; }
       .rail-block + .rail-block { margin: 0; padding: 0; border: 0; }
     }
@@ -232,6 +268,12 @@
       .frequency { font-size: 35px; }
       .connection-form { grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; }
       .feed-heading { align-items: start; flex-direction: column; }
+      .history-heading { align-items: start; flex-direction: column; gap: 5px; }
+      .history-chart-panel { padding: 13px; }
+      .history-chart-toolbar { align-items: stretch; flex-direction: column; }
+      .history-selects select { min-width: 0; max-width: none; flex: 1; }
+      .history-selects { width: 100%; }
+      #history-chart { height: 250px; }
       .feed-actions { width: 100%; justify-content: space-between; }
       .search-input { width: min(48vw, 190px); }
       .feed-labels, .packet-row { grid-template-columns: 57px minmax(92px, 1fr) minmax(74px, .8fr); gap: 8px; }
@@ -344,6 +386,11 @@
         <p class="error-message" id="error-message" role="status" aria-live="polite"></p>
       </section>
 
+      <div class="content-tabs" role="tablist" aria-label="Packet views">
+        <button class="content-tab" id="live-tab" type="button" role="tab" aria-selected="true" aria-controls="live-view">Live</button>
+        <button class="content-tab" id="history-tab" type="button" role="tab" aria-selected="false" aria-controls="history-view" hidden>History</button>
+      </div>
+      <section class="view-panel" id="live-view" role="tabpanel" aria-labelledby="live-tab">
       <div class="overview">
         <section class="feed" aria-labelledby="feed-title">
           <div class="feed-heading">
@@ -384,6 +431,42 @@
           </section>
         </aside>
       </div>
+      </section>
+      <section class="history-view" id="history-view" role="tabpanel" aria-labelledby="history-tab" hidden>
+        <div class="history-heading">
+          <h2>Saved packet history</h2>
+          <span class="history-total" id="history-total">0 saved packets</span>
+        </div>
+        <div class="history-layout">
+          <aside class="history-devices" aria-label="Saved devices">
+            <input id="history-search" class="history-search" type="search" placeholder="Search devices" aria-label="Search saved devices">
+            <div class="history-device-list" id="history-device-list" aria-live="polite">
+              <div class="history-empty-list">Open History to search locally saved packets.</div>
+            </div>
+          </aside>
+          <section class="history-chart-panel" aria-label="Device measurement history">
+            <div class="history-chart-toolbar">
+              <div>
+                <h3 id="history-device-title">Select a device</h3>
+                <div class="history-device-subtitle" id="history-device-subtitle">Choose a device to explore its measurements.</div>
+              </div>
+              <div class="history-selects">
+                <select id="history-field" aria-label="Measurement" disabled><option value="">Select measurement</option></select>
+                <select id="history-range" aria-label="Time range">
+                  <option value="1h">Last hour</option>
+                  <option value="24h" selected>24 hours</option>
+                  <option value="7d">7 days</option>
+                  <option value="30d">30 days</option>
+                  <option value="all">All history</option>
+                </select>
+              </div>
+            </div>
+            <div class="history-chart-empty" id="history-chart-empty"><strong>Choose a saved device</strong><br>Its numeric measurements will be graphed over time.</div>
+            <canvas id="history-chart" hidden aria-label="Measurement values over time"></canvas>
+            <div class="history-chart-meta"><span id="history-point-count">No measurements selected</span><span class="history-storage" id="history-storage"></span></div>
+          </section>
+        </div>
+      </section>
     </main>
     <footer><span>AIRWAVE / RTL_433 DECODE MONITOR</span><span>LOCAL SESSION <span id="session-time"></span></span></footer>
   </div>
@@ -407,6 +490,21 @@
     const packetList = document.querySelector("#packet-list");
     const emptyState = document.querySelector("#empty-state");
     const searchInput = document.querySelector("#search");
+    const liveTab = document.querySelector("#live-tab");
+    const historyTab = document.querySelector("#history-tab");
+    const liveView = document.querySelector("#live-view");
+    const historyView = document.querySelector("#history-view");
+    const historySearch = document.querySelector("#history-search");
+    const historyDeviceList = document.querySelector("#history-device-list");
+    const historyTotal = document.querySelector("#history-total");
+    const historyDeviceTitle = document.querySelector("#history-device-title");
+    const historyDeviceSubtitle = document.querySelector("#history-device-subtitle");
+    const historyFieldSelect = document.querySelector("#history-field");
+    const historyRangeSelect = document.querySelector("#history-range");
+    const historyChart = document.querySelector("#history-chart");
+    const historyChartEmpty = document.querySelector("#history-chart-empty");
+    const historyPointCount = document.querySelector("#history-point-count");
+    const historyStorage = document.querySelector("#history-storage");
     const sourceButtons = [...document.querySelectorAll(".source-option")];
     const modeButtons = [...document.querySelectorAll(".mode-option")];
     const bandField = document.querySelector("#band-field");
@@ -433,6 +531,13 @@
     let selectedMode = "433";
     let feedExpanded = false;
     let currentPage = 0;
+    let activeView = "live";
+    let selectedHistoryDevice = null;
+    let historyDevices = [];
+    let selectedHistoryField = null;
+    let historySearchTimer = null;
+    let historyPoints = [];
+    let historyFieldInfo = null;
 
     const spectrum = document.querySelector("#spectrum");
     for (let index = 0; index < 43; index += 1) {
@@ -607,6 +712,240 @@
       document.querySelector("#metric-last").textContent = packetTime(packet).slice(0, 5);
     }
 
+    function setHistoryEmpty(title, message) {
+      historyChart.hidden = true;
+      historyChartEmpty.hidden = false;
+      historyChartEmpty.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = title;
+      const detail = document.createElement("span");
+      detail.textContent = message;
+      historyChartEmpty.append(heading, detail);
+    }
+
+    function formatHistoryTime(value, includeDate = false) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      return new Intl.DateTimeFormat(undefined, includeDate
+        ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+        : { hour: "numeric", minute: "2-digit" }).format(date);
+    }
+
+    function drawHistoryChart(points, field) {
+      if (!points.length) {
+        setHistoryEmpty("No measurements in this range", "Try a wider time range or another measurement.");
+        return;
+      }
+      historyChart.hidden = false;
+      historyChartEmpty.hidden = true;
+      const bounds = historyChart.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const ratio = window.devicePixelRatio || 1;
+      historyChart.width = Math.round(bounds.width * ratio);
+      historyChart.height = Math.round(bounds.height * ratio);
+      const context = historyChart.getContext("2d");
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, bounds.width, bounds.height);
+
+      const margin = { top: 16, right: 16, bottom: 38, left: 58 };
+      const plotWidth = bounds.width - margin.left - margin.right;
+      const plotHeight = bounds.height - margin.top - margin.bottom;
+      const values = points.map((point) => Number(point.value));
+      let minimum = Math.min(...values);
+      let maximum = Math.max(...values);
+      if (minimum === maximum) {
+        const padding = Math.max(Math.abs(minimum) * 0.05, 1);
+        minimum -= padding;
+        maximum += padding;
+      }
+      const times = points.map((point) => new Date(point.time).getTime());
+      const firstTime = times[0];
+      const lastTime = times[times.length - 1];
+      const timeSpan = Math.max(lastTime - firstTime, 1);
+      const x = (time) => margin.left + ((time - firstTime) / timeSpan) * plotWidth;
+      const y = (value) => margin.top + (1 - (value - minimum) / (maximum - minimum)) * plotHeight;
+
+      context.font = "10px 'DM Mono', monospace";
+      context.textAlign = "right";
+      context.textBaseline = "middle";
+      for (let tick = 0; tick <= 4; tick += 1) {
+        const value = maximum - (maximum - minimum) * tick / 4;
+        const yPosition = margin.top + plotHeight * tick / 4;
+        context.strokeStyle = "#e0e5dc";
+        context.beginPath();
+        context.moveTo(margin.left, yPosition);
+        context.lineTo(bounds.width - margin.right, yPosition);
+        context.stroke();
+        context.fillStyle = "#7d887f";
+        context.fillText(Number(value.toPrecision(4)).toString(), margin.left - 9, yPosition);
+      }
+
+      const gradient = context.createLinearGradient(0, margin.top, 0, margin.top + plotHeight);
+      gradient.addColorStop(0, "rgba(67, 133, 87, .22)");
+      gradient.addColorStop(1, "rgba(67, 133, 87, 0)");
+      context.beginPath();
+      points.forEach((point, index) => {
+        const plotX = x(times[index]);
+        const plotY = y(Number(point.value));
+        if (index === 0) context.moveTo(plotX, plotY);
+        else context.lineTo(plotX, plotY);
+      });
+      if (points.length === 1) context.lineTo(x(times[0]) + 1, y(Number(points[0].value)));
+      context.lineTo(x(times[times.length - 1]), margin.top + plotHeight);
+      context.lineTo(x(times[0]), margin.top + plotHeight);
+      context.closePath();
+      context.fillStyle = gradient;
+      context.fill();
+
+      context.beginPath();
+      points.forEach((point, index) => {
+        const plotX = x(times[index]);
+        const plotY = y(Number(point.value));
+        if (index === 0) context.moveTo(plotX, plotY);
+        else context.lineTo(plotX, plotY);
+      });
+      context.strokeStyle = "#34724b";
+      context.lineWidth = 2;
+      context.lineJoin = "round";
+      context.stroke();
+      const markerStep = Math.max(1, Math.ceil(points.length / 45));
+      points.forEach((point, index) => {
+        if (index % markerStep !== 0 && index !== points.length - 1) return;
+        context.beginPath();
+        context.arc(x(times[index]), y(Number(point.value)), 2.5, 0, Math.PI * 2);
+        context.fillStyle = "#34724b";
+        context.fill();
+      });
+
+      context.textAlign = "left";
+      context.textBaseline = "top";
+      context.fillStyle = "#7d887f";
+      context.fillText(formatHistoryTime(points[0].time, true), margin.left, margin.top + plotHeight + 12);
+      const lastLabel = formatHistoryTime(points[points.length - 1].time, true);
+      context.textAlign = "right";
+      context.fillText(lastLabel, bounds.width - margin.right, margin.top + plotHeight + 12);
+      historyPointCount.textContent = `${points.length.toLocaleString()} samples · ${field.label}${field.unit ? ` (${field.unit})` : ""}`;
+    }
+
+    function renderHistoryDevices(devices) {
+      historyDeviceList.replaceChildren();
+      if (!devices.length) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty-list";
+        empty.textContent = historySearch.value.trim()
+          ? "No saved devices match this search."
+          : "No packets saved yet. Start a capture and decoded packets will be stored here.";
+        historyDeviceList.append(empty);
+        return;
+      }
+      devices.forEach((device) => {
+        const button = document.createElement("button");
+        button.className = "history-device";
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(selectedHistoryDevice?.key === device.key));
+        const description = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = device.model;
+        const identity = document.createElement("small");
+        identity.textContent = [device.id != null && `ID ${device.id}`, device.channel != null && `CH ${device.channel}`, formatHistoryTime(device.last_seen, true)].filter(Boolean).join(" · ");
+        description.append(name, identity);
+        const count = document.createElement("span");
+        count.className = "history-device-count";
+        count.textContent = device.count.toLocaleString();
+        button.append(description, count);
+        button.addEventListener("click", () => selectHistoryDevice(device));
+        historyDeviceList.append(button);
+      });
+    }
+
+    async function loadHistoryDevices() {
+      const params = new URLSearchParams();
+      if (historySearch.value.trim()) params.set("search", historySearch.value.trim());
+      try {
+        const result = await request(`/api/history/devices?${params}`);
+        historyTotal.textContent = `${result.packet_count.toLocaleString()} saved packets`;
+        historyStorage.textContent = `LOCAL JSONL · ${result.storage_path}`;
+        const previousKey = selectedHistoryDevice?.key;
+        historyDevices = result.devices;
+        selectedHistoryDevice = historyDevices.find((device) => device.key === previousKey) || null;
+        renderHistoryDevices(historyDevices);
+        if (selectedHistoryDevice) await loadHistoryFields();
+        else {
+          historyDeviceTitle.textContent = "Select a device";
+          historyDeviceSubtitle.textContent = "Choose a device to explore its measurements.";
+          historyFieldSelect.replaceChildren(new Option("Select measurement", ""));
+          historyFieldSelect.disabled = true;
+          historyPointCount.textContent = "No measurements selected";
+          setHistoryEmpty("Choose a saved device", "Its numeric measurements will be graphed over time.");
+        }
+      } catch (error) {
+        setHistoryEmpty("History unavailable", error.message);
+      }
+    }
+
+    async function selectHistoryDevice(device) {
+      selectedHistoryDevice = device;
+      renderHistoryDevices(historyDevices);
+      await loadHistoryFields();
+    }
+
+    async function loadHistoryFields() {
+      if (!selectedHistoryDevice) return;
+      historyDeviceTitle.textContent = selectedHistoryDevice.model;
+      historyDeviceSubtitle.textContent = [
+        selectedHistoryDevice.id != null && `ID ${selectedHistoryDevice.id}`,
+        selectedHistoryDevice.channel != null && `Channel ${selectedHistoryDevice.channel}`,
+        `${selectedHistoryDevice.count.toLocaleString()} packets`,
+      ].filter(Boolean).join(" · ");
+      const params = new URLSearchParams({ device_key: selectedHistoryDevice.key });
+      try {
+        const result = await request(`/api/history/fields?${params}`);
+        historyFieldSelect.replaceChildren();
+        result.fields.forEach((field) => {
+          const option = new Option(`${field.label}${field.unit ? ` (${field.unit})` : ""}`, field.key);
+          option.dataset.label = field.label;
+          option.dataset.unit = field.unit || "";
+          historyFieldSelect.append(option);
+        });
+        historyFieldSelect.disabled = result.fields.length === 0;
+        if (!result.fields.length) {
+          historyPointCount.textContent = "No numeric measurements";
+          setHistoryEmpty("No numeric fields found", "This device has no numeric values to plot.");
+          return;
+        }
+        historyFieldSelect.value = result.fields[0].key;
+        await loadHistorySeries();
+      } catch (error) {
+        setHistoryEmpty("Could not load measurements", error.message);
+      }
+    }
+
+    async function loadHistorySeries() {
+      if (!selectedHistoryDevice || !historyFieldSelect.value) return;
+      const field = historyFieldSelect.selectedOptions[0];
+      historyFieldInfo = { label: field.dataset.label, unit: field.dataset.unit };
+      const params = new URLSearchParams({
+        device_key: selectedHistoryDevice.key,
+        field: historyFieldSelect.value,
+        range: historyRangeSelect.value,
+      });
+      try {
+        const result = await request(`/api/history/series?${params}`);
+        historyPoints = result.points;
+        drawHistoryChart(historyPoints, historyFieldInfo);
+      } catch (error) {
+        historyPoints = [];
+        setHistoryEmpty("Could not load history", error.message);
+      }
+    }
+
+    const historyChartObserver = new ResizeObserver(() => {
+      if (activeView === "history" && historyPoints.length && historyFieldInfo) {
+        drawHistoryChart(historyPoints, historyFieldInfo);
+      }
+    });
+    historyChartObserver.observe(historyChart);
+
     function updateStatus(status) {
       captureState = status.state || "idle";
       activeTarget = ["running", "switching", "stopping"].includes(captureState)
@@ -631,7 +970,8 @@
       biasState.textContent = captureState === "switching" ? "SWITCHING..." : status.bias_tee ? "ON REQUESTED" : "OFF REQUESTED";
       biasState.dataset.enabled = String(Boolean(status.bias_tee));
       document.querySelector("#metric-packets").textContent = packetCount.toLocaleString();
-      if (status.error) errorMessage.textContent = status.error;
+      if (status.history_error) errorMessage.textContent = status.history_error;
+      else if (status.error) errorMessage.textContent = status.error;
       else if (captureState !== "error") errorMessage.textContent = "";
     }
 
@@ -696,6 +1036,27 @@
       currentPage = 0;
       renderPackets();
     });
+    liveTab.addEventListener("click", () => {
+      activeView = "live";
+      liveTab.setAttribute("aria-selected", "true");
+      historyTab.setAttribute("aria-selected", "false");
+      liveView.hidden = false;
+      historyView.hidden = true;
+    });
+    historyTab.addEventListener("click", () => {
+      activeView = "history";
+      liveTab.setAttribute("aria-selected", "false");
+      historyTab.setAttribute("aria-selected", "true");
+      liveView.hidden = true;
+      historyView.hidden = false;
+      loadHistoryDevices();
+    });
+    historySearch.addEventListener("input", () => {
+      clearTimeout(historySearchTimer);
+      historySearchTimer = setTimeout(loadHistoryDevices, 200);
+    });
+    historyFieldSelect.addEventListener("change", loadHistorySeries);
+    historyRangeSelect.addEventListener("change", loadHistorySeries);
     modeButtons.forEach((button) => button.addEventListener("click", () => {
       selectedMode = button.dataset.mode === "other" ? bandSelect.value : button.dataset.mode;
       updateModeDisplay();
@@ -743,11 +1104,13 @@
       const event = JSON.parse(data);
       if (event.type === "status") updateStatus(event);
       if (event.type === "packet") addPacket(event.packet);
+      if (event.type === "history_error") errorMessage.textContent = event.message;
     };
     eventSource.onerror = () => {
       statusLabel.textContent = "Stream reconnecting";
     };
     request("/api/status").then(updateStatus).catch((error) => { errorMessage.textContent = error.message; });
+    request("/api/history/devices").then(() => { historyTab.hidden = false; }).catch(() => { historyTab.hidden = true; });
   </script>
 </body>
 </html>

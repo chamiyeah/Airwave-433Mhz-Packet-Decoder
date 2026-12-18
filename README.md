@@ -47,6 +47,10 @@ Open <http://127.0.0.1:8000>, choose a receiver source and capture mode, then co
 
 Each profile selects its own sample rate and decoder set. Confirm the meter's radio standard and local frequency regulations before use. Decoded packets appear as JSON events arrive; disconnecting stops the `rtl_433` process.
 
+Decoded packets are appended to a local JSON Lines history file. On macOS it is stored at `~/Library/Application Support/Airwave/packets.jsonl`; Linux uses `${XDG_DATA_HOME:-~/.local/share}/airwave/packets.jsonl`, and Windows uses `%LOCALAPPDATA%\Airwave\packets.jsonl`. Set `AIRWAVE_DATA_DIR` to choose another local directory. History data is not included in the repository or release archive.
+
+Open the **History** tab to search saved devices, select one of its numeric measurements, and graph the values over the last hour, 24 hours, 7 days, 30 days, or all saved history. The device list is sorted by the number of recorded packets.
+
 Bias-tee power starts requested OFF. The switch uses the `rtl_433` tuner setting to request bias-tee power directly for USB or through RTL-TCP command `0x0e` remotely. Changing it briefly restarts capture, and disconnect makes a best-effort OFF request. RTL-TCP does not report the physical bias-tee state, so use a compatible server build and verify the LNA and RF path are suitable before enabling power. The ON action requires confirmation in the interface.
 
 The web server binds to loopback by default. Keep it local unless you intentionally configure network access and protect the interface; it can start a receiver process for the host and port entered in the page.

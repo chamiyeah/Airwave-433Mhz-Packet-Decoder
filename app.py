@@ -1,13 +1,18 @@
 import asyncio
 import ipaddress
 import json
+import math
+import os
 import re
 import shutil
-from collections import deque
+import sys
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -31,6 +36,164 @@ class BiasTeeRequest(BaseModel):
     enabled: bool
 
 
+def default_history_path() -> Path:
+    configured_dir = os.environ.get("AIRWAVE_DATA_DIR")
+    if configured_dir:
+        return Path(configured_dir).expanduser() / "packets.jsonl"
+    if sys.platform == "darwin":
+        data_dir = Path.home() / "Library" / "Application Support" / "Airwave"
+    elif os.name == "nt":
+        data_dir = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Airwave"
+    else:
+        data_dir = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "airwave"
+    return data_dir / "packets.jsonl"
+
+
+class PacketHistoryStore:
+    EXCLUDED_FIELDS = {
+        "time", "model", "protocol", "id", "channel", "frequency", "mic",
+        "mod", "modulation", "repeat", "rssi", "snr", "noise",
+    }
+    RANGES = {
+        "1h": timedelta(hours=1),
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+        "30d": timedelta(days=30),
+    }
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or default_history_path()
+
+    @staticmethod
+    def device_key(packet: dict[str, Any]) -> str:
+        model = str(packet.get("model") or packet.get("protocol") or "Unknown device")
+        identity = packet.get("id")
+        fallback_frequency = packet.get("frequency") if identity is None else None
+        return json.dumps(
+            [model, identity, packet.get("channel"), fallback_frequency],
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+
+    @staticmethod
+    def _parse_time(value: Any, fallback: str) -> datetime:
+        try:
+            parsed = datetime.fromisoformat(str(value or fallback).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            parsed = datetime.fromisoformat(fallback.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+
+    def _records(self):
+        if not self.path.exists():
+            return
+        with self.path.open("r", encoding="utf-8") as history_file:
+            for line in history_file:
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(record, dict) and isinstance(record.get("packet"), dict):
+                    yield record.get("saved_at", ""), record["packet"]
+
+    async def append(self, packet: dict[str, Any]) -> None:
+        saved_at = datetime.now(timezone.utc).isoformat()
+        record = {"saved_at": saved_at, "packet": packet}
+        line = json.dumps(record, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n"
+        await asyncio.to_thread(self._append_line, line)
+
+    def _append_line(self, line: str) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        if os.name != "nt":
+            try:
+                os.fchmod(descriptor, 0o600)
+            except OSError:
+                os.close(descriptor)
+                raise
+        with os.fdopen(descriptor, "a", encoding="utf-8") as history_file:
+            history_file.write(line)
+
+    def devices(self, search: str = "") -> dict[str, Any]:
+        devices: dict[str, dict[str, Any]] = {}
+        packet_count = 0
+        normalized_search = search.casefold().strip()
+        for saved_at, packet in self._records() or ():
+            packet_count += 1
+            model = str(packet.get("model") or packet.get("protocol") or "Unknown device")
+            key = self.device_key(packet)
+            last_seen = self._parse_time(packet.get("time"), saved_at)
+            device = devices.setdefault(key, {
+                "key": key,
+                "model": model,
+                "id": packet.get("id"),
+                "channel": packet.get("channel"),
+                "frequency": packet.get("frequency"),
+                "count": 0,
+                "last_seen": last_seen.isoformat(),
+            })
+            device["count"] += 1
+            if last_seen.isoformat() > device["last_seen"]:
+                device["last_seen"] = last_seen.isoformat()
+
+        matches = [
+            device for device in devices.values()
+            if not normalized_search or normalized_search in " ".join(
+                str(device.get(field) or "") for field in ("model", "id", "channel", "frequency")
+            ).casefold()
+        ]
+        matches.sort(key=lambda device: (-device["count"], device["model"].casefold(), device["last_seen"]))
+        return {"devices": matches, "packet_count": packet_count, "storage_path": str(self.path)}
+
+    def fields(self, device_key: str) -> list[dict[str, Any]]:
+        fields: dict[str, dict[str, Any]] = {}
+        for _, packet in self._records() or ():
+            if self.device_key(packet) != device_key:
+                continue
+            for key, value in packet.items():
+                if (
+                    key in self.EXCLUDED_FIELDS
+                    or key.endswith("_u")
+                    or isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                ):
+                    continue
+                field = fields.setdefault(key, {
+                    "key": key,
+                    "label": key.replace("_", " "),
+                    "unit": packet.get(f"{key}_u", ""),
+                    "count": 0,
+                })
+                field["count"] += 1
+                if not field["unit"] and packet.get(f"{key}_u"):
+                    field["unit"] = packet[f"{key}_u"]
+        return sorted(fields.values(), key=lambda field: (-field["count"], field["label"].casefold()))
+
+    def series(self, device_key: str, field: str, time_range: str) -> list[dict[str, Any]]:
+        if time_range != "all" and time_range not in self.RANGES:
+            raise HTTPException(status_code=422, detail="Choose a supported history time range.")
+        now = datetime.now(timezone.utc)
+        cutoff = now - self.RANGES[time_range] if time_range != "all" else None
+        points = []
+        for saved_at, packet in self._records() or ():
+            value = packet.get(field)
+            if (
+                self.device_key(packet) != device_key
+                or isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                continue
+            timestamp = self._parse_time(packet.get("time"), saved_at)
+            if cutoff and timestamp < cutoff:
+                continue
+            points.append({"time": timestamp.isoformat(), "value": value})
+        points.sort(key=lambda point: point["time"])
+        return points[-2000:]
+
+
 class CaptureManager:
     def __init__(self) -> None:
         self.process: asyncio.subprocess.Process | None = None
@@ -48,7 +211,9 @@ class CaptureManager:
         self.meter_profile = "ert"
         self.packet_count = 0
         self.last_error: str | None = None
+        self.history_error: str | None = None
         self.stderr_lines: deque[str] = deque(maxlen=12)
+        self.packet_history = PacketHistoryStore()
 
     def status(self) -> dict[str, Any]:
         return {
@@ -63,6 +228,7 @@ class CaptureManager:
             "meter_profile": self.meter_profile,
             "packet_count": self.packet_count,
             "error": self.last_error,
+            "history_error": self.history_error,
         }
 
     def publish(self, event: dict[str, Any]) -> None:
@@ -257,6 +423,12 @@ class CaptureManager:
                 continue
             if isinstance(packet, dict):
                 self.packet_count += 1
+                try:
+                    await self.packet_history.append(packet)
+                    self.history_error = None
+                except (OSError, ValueError) as exc:
+                    self.history_error = f"Could not save packet history: {exc}"
+                    self.publish({"type": "history_error", "message": self.history_error})
                 self.publish({"type": "packet", "packet": packet})
 
         return_code = await process.wait()
@@ -278,7 +450,16 @@ class CaptureManager:
 
 
 manager = CaptureManager()
-app = FastAPI(title="Airwave 433")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    yield
+    if manager.process is not None:
+        await manager.stop()
+
+
+app = FastAPI(title="Airwave RF Monitor", lifespan=lifespan)
 
 
 @app.get("/")
@@ -312,6 +493,35 @@ async def bias_tee(payload: BiasTeeRequest) -> dict[str, Any]:
 @app.post("/api/disconnect")
 async def disconnect() -> dict[str, Any]:
     return await manager.stop()
+
+
+@app.get("/api/history/devices")
+async def history_devices(search: str = Query(default="", max_length=100)) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(manager.packet_history.devices, search)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not read packet history: {exc}") from exc
+
+
+@app.get("/api/history/fields")
+async def history_fields(device_key: str = Query(min_length=1, max_length=512)) -> dict[str, Any]:
+    try:
+        return {"fields": await asyncio.to_thread(manager.packet_history.fields, device_key)}
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not read packet history: {exc}") from exc
+
+
+@app.get("/api/history/series")
+async def history_series(
+    device_key: str = Query(min_length=1, max_length=512),
+    field: str = Query(min_length=1, max_length=100),
+    time_range: str = Query(default="24h", alias="range", max_length=10),
+) -> dict[str, Any]:
+    try:
+        points = await asyncio.to_thread(manager.packet_history.series, device_key, field, time_range)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not read packet history: {exc}") from exc
+    return {"points": points, "storage_path": str(manager.packet_history.path)}
 
 
 @app.get("/api/events")
