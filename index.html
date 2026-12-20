@@ -118,7 +118,15 @@
     .connection-form { display: grid; grid-template-columns: minmax(220px, 1fr) 150px auto; align-items: end; gap: 14px; }
     .remote-fields { display: grid; grid-template-columns: minmax(220px, 1fr) 150px; gap: 14px; grid-column: 1 / 3; }
     .remote-fields[hidden], .local-device-field[hidden] { display: none; }
-    .local-device-field { grid-column: 1 / 3; }
+    .local-device-field { grid-column: 1 / 2; }
+    .usb-device-select { width: 100%; height: 44px; padding: 0 30px 0 13px; color: var(--ink); background: rgba(255,255,255,.62); border: 1px solid #d5dcd2; border-radius: 5px; outline: none; font: 12px var(--mono); transition: border-color .18s, box-shadow .18s; }
+    .usb-device-select:focus { border-color: #4a8062; box-shadow: 0 0 0 3px rgba(56, 117, 78, .12); }
+    .usb-device-select:disabled { opacity: .65; }
+    .usb-device-select option:disabled { color: #a4aca3; }
+    .scan-usb-button { height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 15px; color: #f1f5ed; background: var(--forest); border: 0; border-radius: 5px; font: 500 12px var(--display); transition: background .2s; }
+    .scan-usb-button:hover:not(:disabled) { background: var(--forest-light); }
+    .scan-usb-button:disabled { opacity: .5; cursor: not-allowed; }
+    .scan-usb-button[hidden] { display: none; }
     .field label { display: block; margin-bottom: 7px; color: #6f7a71; font: 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
     .field input {
       width: 100%; height: 44px; padding: 0 13px; color: var(--ink); background: rgba(255,255,255,.62);
@@ -144,6 +152,32 @@
     .power-toggle input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
     .power-toggle input:focus-visible + .toggle-track { outline: 3px solid rgba(56,117,78,.28); outline-offset: 2px; }
     .power-toggle input:disabled + .toggle-track { opacity: .53; cursor: not-allowed; }
+    .tuning-panel { margin-top: 15px; padding: 16px; background: rgba(255,255,255,.52); border: 1px solid #dce1d7; border-radius: 5px; }
+    .tuning-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .tuning-heading strong { color: #293a30; font: 600 12px var(--display); }
+    .tuning-panel[data-collapsed="true"] .tuning-heading { margin-bottom: 0; }
+    .tuning-body[hidden] { display: none; }
+    .tuning-toggle { display: inline-flex; align-items: center; gap: 9px; min-width: 0; min-height: 34px; padding: 0; color: inherit; text-align: left; background: transparent; border: 0; cursor: pointer; }
+    .tuning-chevron { flex: 0 0 auto; width: 6px; height: 6px; margin: 0 3px 0 1px; border-right: 1.5px solid #6f7a71; border-bottom: 1.5px solid #6f7a71; transform: rotate(-45deg); transition: transform .2s; }
+    .tuning-toggle[aria-expanded="true"] .tuning-chevron { transform: rotate(45deg); }
+    .tuning-toggle:hover strong { color: var(--forest); }
+    .tuning-toggle:focus-visible { outline: 3px solid rgba(56,117,78,.28); outline-offset: 3px; border-radius: 3px; }
+    .tuning-summary { overflow: hidden; color: #7b867d; font: 10px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .tuning-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+    .tuning-controls .tuning-note { grid-column: 1 / -1; margin: 0; }
+    .tuning-controls[hidden], .tuning-status[hidden] { display: none; }
+    .tuning-controls .field input, .tuning-controls .field select { height: 38px; }
+    .tuning-controls .ppm-field { justify-self: start; }
+    .tuning-controls .ppm-field input { width: 78px; padding: 0 9px; font: 11px var(--mono); }
+    .offset-toggle { min-height: 38px; display: flex; align-items: center; gap: 9px; color: #53645a; font-size: 11px; }
+    .offset-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--forest-light); }
+    .tuner-lookup { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+    .tuner-info { color: #7b867d; font: 10px var(--mono); }
+    .tuning-action { min-height: 38px; padding: 0 13px; color: #f1f5ed; background: var(--forest); border: 0; border-radius: 4px; font: 500 11px var(--display); }
+    .tuning-action:hover:not(:disabled) { background: var(--forest-light); }
+    .tuning-action:disabled { opacity: .5; cursor: not-allowed; }
+    .tuning-status { margin: 11px 0 0; color: #68746b; font: 10px/1.5 var(--mono); }
+    .tuning-note { margin: 9px 0 0; color: #788179; font: 10px/1.5 var(--sans); }
     .error-message { min-height: 18px; margin: 9px 0 0; color: #bb503a; font-size: 12px; }
 
     .overview { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(255px, .75fr); gap: 34px; align-items: start; }
@@ -246,8 +280,11 @@
       .capture-options { align-items: stretch; flex-direction: column; }
       .profile-field { justify-content: space-between; }
       .profile-field select { min-width: 0; width: min(64%, 280px); }
+      .tuning-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tuning-heading { align-items: flex-start; flex-direction: column; }
       .remote-fields { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
       .local-device-field { grid-column: 1 / -1; }
+      .scan-usb-button { grid-column: 1 / -1; width: 100%; }
       .connection-form { grid-template-columns: minmax(0, 1fr) 110px; }
       .connect-button { grid-column: 1 / -1; width: 100%; }
       .overview { grid-template-columns: 1fr; gap: 30px; }
@@ -297,7 +334,7 @@
       <a class="brand" href="#" aria-label="Airwave home">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="brand-name">AIRWAVE</span>
-        <span class="brand-sub">FIELD MONITOR / 01</span>
+        <span class="brand-sub">FIELD MONITOR v 0.1.3</span>
       </a>
       <div class="top-status" id="top-status" data-state="idle"><span class="status-light"></span><span id="status-label">Not connected</span></div>
     </header>
@@ -308,7 +345,7 @@
           <p class="eyebrow">Live radio telemetry <span aria-hidden="true">/</span> <span id="mode-description">433 band</span></p>
           <h1 id="page-title">The air, decoded.</h1>
         </div>
-        <p class="intro-note">A quiet window into the signals moving around your receiver.</p>
+        <p class="intro-note">A quiet window into the signals moving around your receiver.<br>By <a href="https://github.com/chamiyeah" target="_blank" rel="noopener noreferrer">Chamiyeah</a></p>
       </section>
 
       <section class="signal-panel" aria-label="Receiver frequency">
@@ -364,13 +401,17 @@
             </div>
             <div class="field">
               <label for="port">Port</label>
-              <input id="port" name="port" class="mono-input" type="number" min="1" max="65535" value="1234" required>
+              <input id="port" name="port" class="mono-input" type="number" min="1" max="65535" value="1235" required>
             </div>
           </div>
           <div class="field local-device-field" id="local-device-field" hidden>
-            <label for="device-index">RTL-SDR device index</label>
-            <input id="device-index" name="device-index" class="mono-input" type="number" min="0" max="255" value="0" required>
+            <label for="usb-device-select">RTL-SDR USB device</label>
+            <select id="usb-device-select" class="usb-device-select">
+              <option value="0">Device 0 · not scanned</option>
+            </select>
+            <input id="device-index" name="device-index" type="hidden" value="0">
           </div>
+          <button class="scan-usb-button" id="scan-usb-button" type="button" hidden><span class="button-icon" aria-hidden="true">⟳</span><span id="scan-usb-label">Scan USB</span></button>
           <button class="connect-button" id="connect-button" type="submit"><span class="button-icon" aria-hidden="true">↗</span><span id="button-label">Connect receiver</span></button>
         </form>
         <div class="bias-panel">
@@ -383,6 +424,54 @@
             <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
           </label>
         </div>
+        <section class="tuning-panel" aria-labelledby="tuning-title" data-collapsed="true">
+          <div class="tuning-heading">
+            <button class="tuning-toggle" id="tuning-toggle" type="button" aria-expanded="false" aria-controls="tuning-body">
+              <span class="tuning-chevron" aria-hidden="true"></span>
+              <strong id="tuning-title">Gain &amp; frequency lock</strong>
+              <span class="tuning-summary" id="tuning-summary"></span>
+            </button>
+            <div class="mode-switch" role="group" aria-label="Tuner control mode">
+              <button class="mode-option tuning-mode-option" id="tuning-manual" type="button" data-tuning-mode="manual" aria-pressed="true">Manual</button>
+              <button class="mode-option tuning-mode-option" id="tuning-auto" type="button" data-tuning-mode="auto" aria-pressed="false">Auto Lock</button>
+            </div>
+          </div>
+          <div class="tuning-body" id="tuning-body" hidden>
+          <div class="tuner-lookup">
+            <span class="tuner-info" id="tuner-info">Read gain options from the selected receiver.</span>
+            <button class="text-button" id="probe-gains" type="button">Read gain options</button>
+          </div>
+          <div class="tuning-controls" id="auto-tuning-controls" hidden>
+            <div class="field">
+              <label for="scan-dwell">Listen per pair (s)</label>
+              <input id="scan-dwell" type="number" min="1" max="120" step="1" value="3">
+            </div>
+            <p class="tuning-note">Tests each supported gain with offset tuning and RTL AGC on and off. A decoded packet locks the combination; PPM stays unchanged. Set the listen time longer than your sensor&rsquo;s transmit interval.</p>
+          </div>
+          <div class="tuning-controls" id="manual-tuning-controls">
+            <div class="field">
+              <label for="gain-select">Tuner gain</label>
+              <select id="gain-select"><option value="">Automatic gain</option></select>
+            </div>
+            <div class="field ppm-field">
+              <label for="ppm-input">PPM</label>
+              <input id="ppm-input" type="number" min="-200" max="200" step="1" placeholder="Not set">
+            </div>
+            <label class="offset-toggle" for="offset-tune-toggle">
+              <input id="offset-tune-toggle" type="checkbox">
+              Offset tuning
+            </label>
+            <label class="offset-toggle" for="digital-agc-toggle">
+              <input id="digital-agc-toggle" type="checkbox">
+              RTL AGC (digital)
+            </label>
+            <button class="tuning-action" id="apply-tuning" type="button" disabled>Apply settings</button>
+          </div>
+          <button class="tuning-action" id="start-scan" type="button" disabled>Start Auto Lock</button>
+          <p class="tuning-note">IQ correction isn’t exposed by rtl_433 or RTL-TCP; this control path cannot enable it.</p>
+          </div>
+          <p class="tuning-status" id="tuning-status" hidden aria-live="polite"></p>
+        </section>
         <p class="error-message" id="error-message" role="status" aria-live="polite"></p>
       </section>
 
@@ -468,7 +557,7 @@
         </div>
       </section>
     </main>
-    <footer><span>AIRWAVE / RTL_433 DECODE MONITOR</span><span>LOCAL SESSION <span id="session-time"></span></span></footer>
+    <footer><span>AIRWAVE / RTL_433 DECODE MONITOR by <br><a href="https://github.com/chamiyeah" target="_blank" rel="noopener noreferrer">Chamiyeah</a></span><span><span id="app-version"></span>LOCAL SESSION <span id="session-time"></span></span></footer>
   </div>
 
   <script>
@@ -476,10 +565,32 @@
     const hostInput = document.querySelector("#host");
     const portInput = document.querySelector("#port");
     const deviceIndexInput = document.querySelector("#device-index");
+    const usbDeviceSelect = document.querySelector("#usb-device-select");
+    const scanUsbButton = document.querySelector("#scan-usb-button");
+    const scanUsbLabel = document.querySelector("#scan-usb-label");
+    let usbScanning = false;
     const remoteFields = document.querySelector("#remote-fields");
     const localDeviceField = document.querySelector("#local-device-field");
     const biasToggle = document.querySelector("#biastee-toggle");
     const biasState = document.querySelector("#bias-state");
+    const tuningAutoButton = document.querySelector("#tuning-auto");
+    const tuningManualButton = document.querySelector("#tuning-manual");
+    const autoTuningControls = document.querySelector("#auto-tuning-controls");
+    const manualTuningControls = document.querySelector("#manual-tuning-controls");
+    const tunerInfo = document.querySelector("#tuner-info");
+    const probeGainsButton = document.querySelector("#probe-gains");
+    const gainSelect = document.querySelector("#gain-select");
+    const ppmInput = document.querySelector("#ppm-input");
+    const offsetTuneToggle = document.querySelector("#offset-tune-toggle");
+    const digitalAgcToggle = document.querySelector("#digital-agc-toggle");
+    const scanDwellInput = document.querySelector("#scan-dwell");
+    const applyTuningButton = document.querySelector("#apply-tuning");
+    const startScanButton = document.querySelector("#start-scan");
+    const tuningStatus = document.querySelector("#tuning-status");
+    const tuningPanel = document.querySelector(".tuning-panel");
+    const tuningToggle = document.querySelector("#tuning-toggle");
+    const tuningBody = document.querySelector("#tuning-body");
+    const tuningSummary = document.querySelector("#tuning-summary");
     const connectButton = document.querySelector("#connect-button");
     const buttonLabel = document.querySelector("#button-label");
     const topStatus = document.querySelector("#top-status");
@@ -506,7 +617,7 @@
     const historyPointCount = document.querySelector("#history-point-count");
     const historyStorage = document.querySelector("#history-storage");
     const sourceButtons = [...document.querySelectorAll(".source-option")];
-    const modeButtons = [...document.querySelectorAll(".mode-option")];
+    const modeButtons = [...document.querySelectorAll(".mode-option:not(.tuning-mode-option)")];
     const bandField = document.querySelector("#band-field");
     const bandSelect = document.querySelector("#band-select");
     const profileField = document.querySelector("#profile-field");
@@ -531,6 +642,12 @@
     let selectedMode = "433";
     let feedExpanded = false;
     let currentPage = 0;
+    let selectedTuningMode = "manual";
+    let tunerCapabilities = null;
+    let statusScanState = "idle";
+    let scanProgress = 0;
+    let scanTotal = 0;
+    let statusScanMessage = null;
     let activeView = "live";
     let selectedHistoryDevice = null;
     let historyDevices = [];
@@ -595,6 +712,10 @@
       hostInput.disabled = activeTarget || local;
       portInput.disabled = activeTarget || local;
       deviceIndexInput.disabled = activeTarget || !local;
+      usbDeviceSelect.disabled = activeTarget || !local || usbScanning;
+      scanUsbButton.hidden = !local;
+      scanUsbButton.disabled = activeTarget || usbScanning;
+      scanUsbLabel.textContent = usbScanning ? "Scanning…" : "Scan USB";
       sourceButtons.forEach((button) => {
         button.setAttribute("aria-pressed", String(button.dataset.source === selectedSource));
         button.disabled = activeTarget;
@@ -602,6 +723,122 @@
       serverTarget.textContent = activeTarget
         ? local ? `LOCAL USB · DEVICE ${deviceIndexInput.value}` : `${hostInput.value || "RTL-TCP"}:${portInput.value}`
         : local ? `LOCAL USB · DEVICE ${deviceIndexInput.value}` : "AWAITING RECEIVER";
+    }
+
+    function selectUsbDevice(index) {
+      const value = String(index);
+      if (![...usbDeviceSelect.options].some((option) => option.value === value)) {
+        usbDeviceSelect.add(new Option(`Device ${value}`, value));
+      }
+      usbDeviceSelect.value = value;
+    }
+
+    function renderUsbDevices(devices) {
+      usbDeviceSelect.replaceChildren();
+      if (!devices.length) {
+        const empty = new Option("No RTL-SDR devices detected", "");
+        empty.disabled = true;
+        usbDeviceSelect.add(empty);
+        usbDeviceSelect.value = "";
+        return;
+      }
+      for (const device of devices) {
+        const details = [device.chip, device.tuner_name, device.serial ? `SN ${device.serial}` : null].filter(Boolean).join(" · ");
+        const usable = device.available || device.reason === "In use by this app";
+        const label = `${device.index} · ${device.name}${details ? ` — ${details}` : ""}${device.reason ? ` — ${device.reason}` : ""}`;
+        const option = new Option(label, String(device.index));
+        option.disabled = !usable;
+        usbDeviceSelect.add(option);
+      }
+      const current = [...usbDeviceSelect.options].find((option) => option.value === deviceIndexInput.value && !option.disabled);
+      const firstFree = [...usbDeviceSelect.options].find((option) => !option.disabled);
+      const chosen = current || firstFree;
+      usbDeviceSelect.value = chosen ? chosen.value : "";
+      if (chosen && chosen.value !== deviceIndexInput.value) {
+        deviceIndexInput.value = chosen.value;
+        clearTunerCapabilities();
+      }
+    }
+
+    async function scanUsbDevices() {
+      usbScanning = true;
+      errorMessage.textContent = "";
+      updateSourceDisplay();
+      try {
+        const { devices } = await request("/api/usb/devices");
+        renderUsbDevices(devices);
+        if (!devices.length) errorMessage.textContent = "No RTL-SDR USB devices detected. Check the cable and drivers, then scan again.";
+        else if (!devices.some((device) => device.available)) errorMessage.textContent = "Every detected RTL-SDR is claimed by another process.";
+      } catch (error) {
+        errorMessage.textContent = error.message;
+      } finally {
+        usbScanning = false;
+        updateSourceDisplay();
+      }
+    }
+
+    function renderTunerCapabilities(capabilities) {
+      tunerCapabilities = capabilities;
+      const currentGain = gainSelect.value;
+      gainSelect.replaceChildren(new Option("Automatic gain", ""));
+      for (const gain of capabilities.gains_db || []) {
+        gainSelect.add(new Option(`${Number(gain).toFixed(1)} dB`, String(gain)));
+      }
+      if (currentGain && [...gainSelect.options].some((option) => option.value === currentGain)) {
+        gainSelect.value = currentGain;
+      }
+      const count = (capabilities.gains_db || []).length;
+      tunerInfo.textContent = `${capabilities.tuner_name || "RTL-SDR tuner"} · ${count} supported gains${capabilities.note ? ` · ${capabilities.note}` : capabilities.gain_table_source === "standard RTL-SDR table" ? " · standard tuner table" : ""}`;
+      updateTuningControls();
+    }
+
+    function clearTunerCapabilities() {
+      tunerCapabilities = null;
+      gainSelect.replaceChildren(new Option("Automatic gain", ""));
+      tunerInfo.textContent = "Read gain options from the selected receiver.";
+      updateTuningControls();
+    }
+
+    function setTuningExpanded(expanded) {
+      tuningBody.hidden = !expanded;
+      tuningToggle.setAttribute("aria-expanded", String(expanded));
+      tuningPanel.dataset.collapsed = String(!expanded);
+    }
+
+    function updateTuningSummary() {
+      if (selectedTuningMode === "auto") {
+        tuningSummary.textContent = `· Auto Lock, ${scanDwellInput.value}s per pair`;
+        return;
+      }
+      const parts = [gainSelect.value === "" ? "auto gain" : `${Number(gainSelect.value).toFixed(1)} dB`];
+      if (offsetTuneToggle.checked) parts.push("offset");
+      if (digitalAgcToggle.checked) parts.push("RTL AGC");
+      if (ppmInput.value !== "") parts.push(`${ppmInput.value} ppm`);
+      tuningSummary.textContent = `· ${parts.join(" · ")}`;
+    }
+
+    function updateTuningControls() {
+      updateTuningSummary();
+      const scanning = statusScanState === "scanning";
+      tuningAutoButton.setAttribute("aria-pressed", String(selectedTuningMode === "auto"));
+      tuningManualButton.setAttribute("aria-pressed", String(selectedTuningMode === "manual"));
+      tuningAutoButton.disabled = scanning;
+      tuningManualButton.disabled = scanning;
+      autoTuningControls.hidden = selectedTuningMode !== "auto";
+      manualTuningControls.hidden = selectedTuningMode !== "manual";
+      gainSelect.disabled = scanning;
+      ppmInput.disabled = scanning;
+      offsetTuneToggle.disabled = scanning;
+      digitalAgcToggle.disabled = scanning;
+      scanDwellInput.disabled = scanning;
+      applyTuningButton.disabled = !activeTarget || scanning;
+      startScanButton.disabled = !activeTarget || scanning || !(tunerCapabilities?.gains_db?.length);
+      startScanButton.hidden = selectedTuningMode !== "auto";
+      startScanButton.textContent = scanning
+        ? `Scanning ${scanProgress}/${scanTotal}`
+        : statusScanState === "locked" ? "Scan again" : "Start Auto Lock";
+      tuningStatus.hidden = !statusScanMessage;
+      tuningStatus.textContent = statusScanMessage || "";
     }
 
     function packetTime(packet) {
@@ -947,13 +1184,27 @@
     historyChartObserver.observe(historyChart);
 
     function updateStatus(status) {
+      if (status.version) document.querySelector("#app-version").textContent = `V${status.version} · `;
       captureState = status.state || "idle";
       activeTarget = ["running", "switching", "stopping"].includes(captureState)
         || (captureState === "error" && (status.source === "usb" || Boolean(status.host && status.port)));
+      if (activeTarget && status.tuning_mode) selectedTuningMode = status.tuning_mode;
+      if (activeTarget && status.gain_db !== undefined) gainSelect.value = status.gain_db === null ? "" : String(status.gain_db);
+      if (activeTarget && (status.ppm === null || Number.isInteger(status.ppm))) ppmInput.value = status.ppm === null ? "" : String(status.ppm);
+      if (activeTarget && status.offset_tune !== undefined) offsetTuneToggle.checked = Boolean(status.offset_tune);
+      if (activeTarget && status.digital_agc !== undefined) digitalAgcToggle.checked = Boolean(status.digital_agc);
+      if (status.tuner_capabilities) renderTunerCapabilities(status.tuner_capabilities);
+      if (status.tuner_scan_state) statusScanState = status.tuner_scan_state;
+      if (Number.isInteger(status.tuner_scan_progress)) scanProgress = status.tuner_scan_progress;
+      if (Number.isInteger(status.tuner_scan_total)) scanTotal = status.tuner_scan_total;
+      if (status.tuner_scan_message !== undefined) statusScanMessage = status.tuner_scan_message;
       if (status.source) selectedSource = status.source;
       if (status.host) hostInput.value = status.host;
       if (status.port) portInput.value = String(status.port);
-      if (Number.isInteger(status.device_index)) deviceIndexInput.value = String(status.device_index);
+      if (Number.isInteger(status.device_index)) {
+        deviceIndexInput.value = String(status.device_index);
+        selectUsbDevice(status.device_index);
+      }
       if (status.mode) selectedMode = status.mode;
       if (status.meter_profile) profileSelect.value = status.meter_profile;
       updateModeDisplay();
@@ -973,6 +1224,7 @@
       if (status.history_error) errorMessage.textContent = status.history_error;
       else if (status.error) errorMessage.textContent = status.error;
       else if (captureState !== "error") errorMessage.textContent = "";
+      updateTuningControls();
     }
 
     async function request(path, options = {}) {
@@ -1000,6 +1252,12 @@
               bias_tee: false,
               mode: selectedMode,
               meter_profile: profileSelect.value,
+              tuning_mode: selectedTuningMode,
+              gain_db: selectedTuningMode === "manual" && gainSelect.value !== "" ? Number(gainSelect.value) : null,
+              ppm: ppmInput.value === "" ? null : Number(ppmInput.value),
+              offset_tune: offsetTuneToggle.checked,
+              digital_agc: digitalAgcToggle.checked,
+              scan_dwell_seconds: Number(scanDwellInput.value),
             }),
           });
           updateStatus(status);
@@ -1008,6 +1266,76 @@
         errorMessage.textContent = error.message;
       } finally {
         connectButton.disabled = captureState === "switching" || captureState === "stopping";
+      }
+    });
+
+    probeGainsButton.addEventListener("click", async () => {
+      probeGainsButton.disabled = true;
+      errorMessage.textContent = "";
+      try {
+        const capabilities = await request("/api/tuner/capabilities", {
+          method: "POST",
+          body: JSON.stringify({
+            source: selectedSource,
+            host: selectedSource === "remote" ? hostInput.value.trim() : null,
+            port: selectedSource === "remote" ? Number(portInput.value) : null,
+            device_index: Number(deviceIndexInput.value),
+          }),
+        });
+        renderTunerCapabilities(capabilities);
+      } catch (error) {
+        errorMessage.textContent = error.message;
+      } finally {
+        probeGainsButton.disabled = false;
+      }
+    });
+
+    tuningAutoButton.addEventListener("click", () => {
+      selectedTuningMode = "auto";
+      setTuningExpanded(true);
+      updateTuningControls();
+    });
+    tuningManualButton.addEventListener("click", () => {
+      selectedTuningMode = "manual";
+      setTuningExpanded(true);
+      updateTuningControls();
+    });
+    tuningToggle.addEventListener("click", () => setTuningExpanded(tuningBody.hidden));
+    [gainSelect, offsetTuneToggle, digitalAgcToggle].forEach((control) => control.addEventListener("change", updateTuningSummary));
+    [ppmInput, scanDwellInput].forEach((control) => control.addEventListener("input", updateTuningSummary));
+    applyTuningButton.addEventListener("click", async () => {
+      errorMessage.textContent = "";
+      applyTuningButton.disabled = true;
+      try {
+        updateStatus(await request("/api/tuner/manual", {
+          method: "POST",
+          body: JSON.stringify({
+            gain_db: gainSelect.value === "" ? null : Number(gainSelect.value),
+            ppm: ppmInput.value === "" ? null : Number(ppmInput.value),
+            offset_tune: offsetTuneToggle.checked,
+            digital_agc: digitalAgcToggle.checked,
+          }),
+        }));
+      } catch (error) {
+        errorMessage.textContent = error.message;
+      } finally {
+        updateTuningControls();
+      }
+    });
+    startScanButton.addEventListener("click", async () => {
+      errorMessage.textContent = "";
+      startScanButton.disabled = true;
+      try {
+        updateStatus(await request("/api/tuner/scan", {
+          method: "POST",
+          body: JSON.stringify({
+            scan_dwell_seconds: Number(scanDwellInput.value),
+          }),
+        }));
+      } catch (error) {
+        errorMessage.textContent = error.message;
+      } finally {
+        updateTuningControls();
       }
     });
 
@@ -1067,10 +1395,19 @@
     });
     sourceButtons.forEach((button) => button.addEventListener("click", () => {
       selectedSource = button.dataset.source;
+      clearTunerCapabilities();
       updateSourceDisplay();
     }));
     profileSelect.addEventListener("change", updateModeDisplay);
-    deviceIndexInput.addEventListener("input", updateSourceDisplay);
+    usbDeviceSelect.addEventListener("change", () => {
+      if (usbDeviceSelect.value === "") return;
+      deviceIndexInput.value = usbDeviceSelect.value;
+      clearTunerCapabilities();
+      updateSourceDisplay();
+    });
+    scanUsbButton.addEventListener("click", scanUsbDevices);
+    hostInput.addEventListener("input", clearTunerCapabilities);
+    portInput.addEventListener("input", clearTunerCapabilities);
     expandFeedButton.addEventListener("click", () => {
       feedExpanded = !feedExpanded;
       currentPage = 0;
@@ -1099,6 +1436,7 @@
       renderPackets();
     });
 
+    updateTuningControls();
     const eventSource = new EventSource("/api/events");
     eventSource.onmessage = ({ data }) => {
       const event = JSON.parse(data);
