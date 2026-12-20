@@ -158,13 +158,13 @@ Bias-tee is off by default. It sends DC power to the antenna port for an LNA, an
 
 The version number lives in the `VERSION` file.
 
-- **Desktop builds:** the [Build workflow](.github/workflows/build.yml) builds Windows, macOS and Linux apps with PyInstaller on every push to `main` and every pull request, and smoke-tests each one. The badge at the top shows green when the latest build passed and red when it failed. Builds are downloadable from the workflow run's *Artifacts*.
-- **Releasing:** update `VERSION`, commit, then push a matching tag. The workflow publishes a GitHub release with all four files attached. It fails if the tag and `VERSION` don't match.
 
-  ```sh
-  git tag v0.1.3
-  git push origin v0.1.3
-  ```
+## History and Graphing data
 
-- **Local desktop build:** `pip install pyinstaller`, then `python packaging/build.py`. The output goes to `dist/release/`.
-- **Source archive:** `./release.sh` creates `dist/airwave-<version>.tar.gz` for the `install.sh` route.
+Open the **History** tab to search saved devices, select one of its numeric measurements, and graph the values over the last hour, 24 hours, 7 days, 30 days, or all saved history. The device list is sorted by the number of recorded packets.
+
+## Bias Tee
+
+Bias-tee power starts requested OFF. The switch uses the `rtl_433` tuner setting to request bias-tee power directly for USB or through RTL-TCP command `0x0e` remotely. Changing it briefly restarts capture, and disconnect makes a best-effort OFF request. RTL-TCP does not report the physical bias-tee state, so use a compatible server build and verify the LNA and RF path are suitable before enabling power. The ON action requires confirmation in the interface.
+
+The web server binds to loopback by default. Keep it local unless you intentionally configure network access and protect the interface; it can start a receiver process for the host and port entered in the page.
