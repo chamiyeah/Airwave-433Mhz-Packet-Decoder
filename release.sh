@@ -2,7 +2,7 @@
 set -eu
 
 SOURCE_DIR=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
-VERSION=${AIRWAVE_VERSION:-0.1.0}
+VERSION=${AIRWAVE_VERSION:-$(cat "$SOURCE_DIR/VERSION")}
 OUTPUT=${1:-"$SOURCE_DIR/dist/airwave-$VERSION.tar.gz"}
 
 for file in app.py index.html requirements.txt README.md install.sh start.sh; do
@@ -14,7 +14,7 @@ done
 
 mkdir -p "$(dirname "$OUTPUT")"
 tar -czf "$OUTPUT" -C "$SOURCE_DIR" \
-    app.py index.html requirements.txt README.md install.sh start.sh \
+    app.py index.html requirements.txt README.md install.sh start.sh VERSION \
     src/screenshots
 
 printf 'Release archive created: %s\n' "$OUTPUT"

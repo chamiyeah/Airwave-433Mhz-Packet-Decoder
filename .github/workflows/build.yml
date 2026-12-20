@@ -1,0 +1,85 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            binary: build/pyinstaller/dist/Airwave.exe
+          - name: macOS arm64
+            os: macos-latest
+            binary: build/pyinstaller/dist/Airwave.app/Contents/MacOS/Airwave
+          - name: macOS x64
+            os: macos-15-intel
+            binary: build/pyinstaller/dist/Airwave.app/Contents/MacOS/Airwave
+          - name: Linux x64
+            # Older glibc keeps the binary compatible with more distributions.
+            os: ubuntu-22.04
+            binary: build/pyinstaller/dist/airwave
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build
+        id: build
+        run: python packaging/build.py
+
+      - name: Smoke test the packaged app
+        shell: bash
+        run: |
+          expected=$(tr -d '[:space:]' < VERSION)
+          "${{ matrix.binary }}" --headless --no-browser --port 8765 &
+          pid=$!
+          for attempt in $(seq 1 60); do
+            if status=$(curl -fsS http://127.0.0.1:8765/api/status 2>/dev/null); then break; fi
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          echo "$status"
+          echo "$status" | grep -q "\"version\":\"$expected\"" || { echo "App did not report version $expected"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: ${{ steps.build.outputs.asset }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Airwave ${{ github.ref_name }}
+          files: assets/*
+          generate_release_notes: true
