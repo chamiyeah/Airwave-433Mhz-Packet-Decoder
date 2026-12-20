@@ -1,53 +1,162 @@
 # Airwave
 
+[![Build](https://github.com/chamiyeah/AirDecoded----433Mhz-Packet-Decoder/actions/workflows/build.yml/badge.svg)](https://github.com/chamiyeah/AirDecoded----433Mhz-Packet-Decoder/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/chamiyeah/AirDecoded----433Mhz-Packet-Decoder?label=release)](https://github.com/chamiyeah/AirDecoded----433Mhz-Packet-Decoder/releases/latest)
+
 ![Airwave RF monitoring dashboard](src/screenshots/Screenshot%201.jpg)
 
-A small local web interface for connecting to an `rtl_tcp` server and viewing live `rtl_433` decodes. The app runs `rtl_433` on the same machine as the web server and streams its JSON output to the browser.
+Airwave is a small web dashboard for live [`rtl_433`](https://github.com/merbanan/rtl_433) decodes. Point it at an RTL-SDR, either a remote `rtl_tcp` server or a dongle plugged into the same machine, and it shows decoded sensor packets as they arrive. It also saves them so you can graph readings over time.
+
+Airwave runs `rtl_433` on the machine hosting the web server and streams its JSON output to the browser.
 
 ## Requirements
 
 - Python 3.10 or newer
-- [`rtl_433`](https://github.com/merbanan/rtl_433) installed and available on `PATH`
-- An `rtl_tcp` server reachable from the machine running this app
+- A recent `rtl_433` on `PATH` (it must support the `digital_agc` tuner setting; 25.x does)
+- An RTL-SDR source: an `rtl_tcp` server reachable from this machine, or a USB dongle attached to it
+- For Local USB: `librtlsdr`, which is installed with `rtl_433` on most systems
 
-On macOS, install the decoder with Homebrew:
+On macOS:
 
 ```sh
 brew install rtl_433
 ```
 
-## Run
+## Download the desktop app
+
+Ready-to-run builds are attached to each [GitHub release](https://github.com/chamiyeah/AirDecoded----433Mhz-Packet-Decoder/releases/latest):
+
+| OS | File | How to run |
+|---|---|---|
+| Windows | `Airwave-<version>-windows-x64.exe` | Double-click it. |
+| macOS (Apple silicon) | `Airwave-<version>-macos-arm64.zip` | Unzip, move `Airwave.app` to Applications, open it. |
+| macOS (Intel) | `Airwave-<version>-macos-x64.zip` | Same as above. |
+| Linux | `Airwave-<version>-linux-x64.tar.gz` | Extract, then run `./airwave`. |
+
+The app starts the server, opens the dashboard in your browser, and shows a small window with **Open in browser** and **Quit**. Without a display, for example over SSH, it runs in the terminal instead (stop it with Ctrl+C).
+
+`rtl_433` is **not** bundled; install it separately (see [Requirements](#requirements)). On Windows you can also put `rtl_433.exe` in the same folder as `Airwave.exe`.
+
+The builds are not code-signed, so the OS warns on first launch:
+
+- **macOS:** right-click `Airwave.app` and choose **Open**, then **Open** again. Or run `xattr -dr com.apple.quarantine /Applications/Airwave.app`.
+- **Windows:** in the SmartScreen dialog, click **More info**, then **Run anyway**.
+
+Command-line options (all builds): `--host`, `--port`, `--headless`, `--no-browser`, `--version`. The `AIRWAVE_HOST` and `AIRWAVE_PORT` settings below also apply. For example, to serve your network from a headless Linux box:
+
+```sh
+./airwave --headless --host 0.0.0.0
+```
+
+The Windows and macOS builds have no console, so their server log goes to `airwave.log` in the [history](#history) folder.
+
+## Quick start (from source)
 
 ```sh
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m uvicorn app:app --host 127.0.0.1 --port 8000
-```
-
-## Install a release
-
-Download and extract an Airwave release archive, then install its isolated Python environment:
-
-```sh
-cd airwave
-sudo ./install.sh
-cd /opt/airwave
+.venv/bin/python -m pip install -r requirements.txt
 ./start.sh
 ```
 
-Open <http://127.0.0.1:8000>. Run `start.sh` as your regular user, not with `sudo`. `rtl_433` must already be installed and available on that user's `PATH`. Use `AIRWAVE_PORT=8080 ./start.sh` to choose another port. To expose the web UI to other machines, set `AIRWAVE_HOST=0.0.0.0`; only do this on a trusted network.
+Open <http://127.0.0.1:8000>.
 
-To package the current source for release, run `./release.sh`. It creates `dist/airwave-0.1.0.tar.gz`; set `AIRWAVE_VERSION` to change the archive version.
+## Install a release
 
-Open <http://127.0.0.1:8000>, choose a receiver source and capture mode, then connect. Remote RTL-TCP uses the server address and port (usually `1234`). Local USB opens an RTL-SDR attached to the machine running this app; select its device index (usually `0`). The device cannot be in use by another process. The 433 MHz mode tunes to 433.92 MHz. **Other RF band** adds general-purpose presets centered at 315, 418, 868.3, and 915 MHz; the 868 and 915 profiles use a 1.024 MS/s sample rate. Utility mode offers two protocol-focused profiles:
+Download and extract a release archive, then:
 
-- ERT for North American utility meters at 915 MHz, with the ERT SCM/IDM decoders enabled.
-- Wireless M-Bus for European meters, centered at 868.65 MHz with supported C/T/S/R/F decoders.
+```sh
+cd airwave
+sudo ./install.sh        # installs to /opt/airwave with its own Python environment
+cd /opt/airwave
+./start.sh               # run as your regular user, not with sudo
+```
 
-Each profile selects its own sample rate and decoder set. Confirm the meter's radio standard and local frequency regulations before use. Decoded packets appear as JSON events arrive; disconnecting stops the `rtl_433` process.
+`rtl_433` must be on that user's `PATH`.
 
-Decoded packets are appended to a local JSON Lines history file. On macOS it is stored at `~/Library/Application Support/Airwave/packets.jsonl`; Linux uses `${XDG_DATA_HOME:-~/.local/share}/airwave/packets.jsonl`, and Windows uses `%LOCALAPPDATA%\Airwave\packets.jsonl`. Set `AIRWAVE_DATA_DIR` to choose another local directory. History data is not included in the repository or release archive.
+## Run on a server (access from other machines)
+
+By default Airwave only listens on `127.0.0.1`, so only the machine running it can open the page. To let other people on your network open it, bind to all interfaces:
+
+```sh
+AIRWAVE_HOST=0.0.0.0 ./start.sh
+```
+
+Others then open `http://<server-ip>:8000` in their browser. To find the server's IP address:
+
+```sh
+hostname -I              # Linux
+ipconfig getifaddr en0   # macOS (Wi-Fi; try en1 for Ethernet)
+```
+
+If the page doesn't load from another machine, check that the server's firewall allows the port.
+
+> **Security:** Airwave has no login. Anyone who can reach the page can start and stop captures and connect the server to any `rtl_tcp` address they enter. Only expose it on a trusted network.
+
+### Settings
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AIRWAVE_HOST` | `127.0.0.1` | Address to listen on. Use `0.0.0.0` for network access. |
+| `AIRWAVE_PORT` | `8000` | Web server port. |
+| `AIRWAVE_DATA_DIR` | see [History](#history) | Where the packet history is stored. |
+
+Example: `AIRWAVE_HOST=0.0.0.0 AIRWAVE_PORT=8080 ./start.sh`
+
+## Connecting a receiver
+
+1. Choose a **source**:
+   - **Remote RTL-TCP:** enter the server address and port (`rtl_tcp` defaults to `1234`).
+   - **Local USB:** click **Scan USB** to list the RTL-SDR dongles attached to this machine, with each one's number, chip, tuner and serial. A dongle that another program (SDR++, `rtl_tcp` and so on) is using is greyed out and labelled *Device claimed by another process*. Close that program and scan again.
+2. Choose a **band**:
+   - **433 MHz:** 433.92 MHz, the default.
+   - **Other RF band:** 315, 418, 868.3 or 915 MHz. The 868 and 915 MHz presets use 1.024 MS/s.
+   - **Utility meter:** *ERT* for North American meters (915 MHz, SCM/IDM decoders) or *Wireless M-Bus* for European meters (868.65 MHz, C/T/S/R/F modes). Check your meter's radio standard and local regulations first.
+3. Set **Gain & frequency lock** (see below), then click **Connect receiver**. Disconnecting stops `rtl_433`.
+
+## Gain & frequency lock
+
+This panel is collapsed by default and shows a one-line summary of the current settings. Click its title, or the Manual / Auto Lock buttons, to expand it.
+
+**Manual** (default) lets you set:
+
+- **Tuner gain:** click *Read gain options* to load the gains your tuner supports. *Automatic gain* uses the tuner's AGC.
+- **Offset tuning:** shifts the tuner slightly off-centre. Turn this on if SDR++ or another waterfall shows a large noise spike at the centre frequency. That spike is typical of zero-IF tuners such as the FC0012 and E4000.
+- **RTL AGC (digital):** the RTL2832U's digital gain control (`rtl_433`'s `digital_agc`).
+- **PPM:** optional frequency correction. Leave it empty unless you know your dongle's offset.
+
+You can set these before connecting, or change them during a capture with **Apply settings**.
+
+**Auto Lock** tries each supported gain from highest to lowest. At each gain it tries offset tuning and RTL AGC both on first, then the other three on/off combinations. It stops at the first combination that decodes a packet. Set **Listen per pair** longer than your sensors' transmit interval (often 30–60 seconds), or the scan will move on before anything transmits. PPM is never changed by Auto Lock.
+
+## History
+
+Every decoded packet is appended to a JSON Lines file:
+
+| OS | Location |
+|---|---|
+| macOS | `~/Library/Application Support/Airwave/packets.jsonl` |
+| Linux | `${XDG_DATA_HOME:-~/.local/share}/airwave/packets.jsonl` |
+| Windows | `%LOCALAPPDATA%\Airwave\packets.jsonl` |
+
+Set `AIRWAVE_DATA_DIR` to store it elsewhere. Open the **History** tab to search saved devices, pick a numeric reading (temperature, humidity and so on), and graph it over the last hour, 24 hours, 7 days, 30 days or all time. Devices are sorted by packet count.
+
+## Bias-tee power
+
+Bias-tee is off by default. It sends DC power to the antenna port for an LNA, and turning it on asks for confirmation. Changing it briefly restarts the capture, and disconnecting makes a best-effort request to turn it off. Over RTL-TCP it uses command `0x0e`, and the server never reports the actual state. Use a compatible server build, and only enable it with hardware that expects power.
+
+## Troubleshooting
+
+**No packets, but SDR++ shows signals.** Open the same receiver in SDR++ and adjust its settings until the signals are clean, then copy them into Manual mode: the same gain, and the same *Offset tuning* and *RTL AGC* on or off. Many cheap "TV tuner" dongles need offset tuning, RTL AGC and the right gain all set together. Any one of them alone is not enough.
+
+**Note on SDR++ gain over RTL-TCP.** SDR++'s RTL-TCP gain slider always has 29 steps, whatever the tuner. On tuners with fewer gain steps (the FC0012 has 5), most slider positions do nothing. Use *Read gain options* in Airwave to see the gains your tuner really supports.
+
+**Remote gain list is empty.** RTL-TCP only reports the tuner type and how many gain steps it has, not the values. Airwave fills in the values for standard tuners (E4000, FC0012, FC0013, R820T, R828D); for other tuners, use *Automatic gain*.
+
+**IQ correction.** SDR++-style IQ correction isn't available through `rtl_433` or RTL-TCP.
+
+## Building and releasing
+
+The version number lives in the `VERSION` file.
 
 
 ## History and Graphing data

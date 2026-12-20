@@ -1,10 +1,14 @@
 import asyncio
+import ctypes
+import ctypes.util
 import ipaddress
 import json
 import math
 import os
 import re
 import shutil
+import socket
+import struct
 import sys
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -17,7 +21,18 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 
-BASE_DIR = Path(__file__).resolve().parent
+# PyInstaller unpacks bundled files to sys._MEIPASS; from source they sit next to this file.
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+
+
+def read_version() -> str:
+    try:
+        return (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip() or "dev"
+    except OSError:
+        return "dev"
+
+
+APP_VERSION = read_version()
 HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.%]+\])\Z")
 MEASUREMENT_PATTERN = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?:\s+(.+?))?\s*$")
 CaptureMode = Literal["433", "315", "418", "868", "915", "utility"]
@@ -31,10 +46,192 @@ class ConnectRequest(BaseModel):
     bias_tee: bool = False
     mode: CaptureMode = "433"
     meter_profile: Literal["ert", "wmbus"] = "ert"
+    tuning_mode: Literal["auto", "manual"] = "manual"
+    gain_db: float | None = None
+    ppm: int | None = Field(default=None, ge=-200, le=200)
+    offset_tune: bool = False
+    digital_agc: bool = False
+    scan_dwell_seconds: int = Field(default=3, ge=1, le=120)
+
+
+class TunerProbeRequest(BaseModel):
+    source: Literal["remote", "usb"]
+    host: str | None = Field(default=None, max_length=253)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    device_index: int = Field(default=0, ge=0, le=255)
+
+
+class ManualTuningRequest(BaseModel):
+    gain_db: float | None = None
+    ppm: int | None = Field(default=None, ge=-200, le=200)
+    offset_tune: bool = False
+    digital_agc: bool = False
+
+
+class AutoTuningRequest(BaseModel):
+    scan_dwell_seconds: int = Field(default=3, ge=1, le=120)
 
 
 class BiasTeeRequest(BaseModel):
     enabled: bool
+
+
+TUNER_NAMES = {
+    0: "Unknown tuner",
+    1: "E4000",
+    2: "FC0012",
+    3: "FC0013",
+    4: "FC2580",
+    5: "R820T",
+    6: "R828D",
+}
+TUNER_GAIN_TABLES_TENTH_DB = {
+    1: (-10, 15, 40, 65, 90, 115, 140, 165, 190, 215, 240, 290, 340, 420),
+    2: (-99, -40, 71, 179, 192),
+    3: (-99, -73, -65, -63, -60, -58, -54, 58, 61, 63, 65, 67, 68, 70, 71, 179, 181, 182, 184, 186, 188, 191, 197),
+    5: (0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229, 254, 280, 297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 496),
+    6: (0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229, 254, 280, 297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 496),
+}
+
+
+def gain_values_for_tuner(tuner_type: int, gain_count: int) -> list[float]:
+    gains = TUNER_GAIN_TABLES_TENTH_DB.get(tuner_type, ())
+    if len(gains) != gain_count:
+        return []
+    return [gain / 10 for gain in gains]
+
+
+def probe_remote_tuner(host: str, port: int) -> dict[str, Any]:
+    connect_host = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+    with socket.create_connection((connect_host, port), timeout=3) as connection:
+        connection.settimeout(3)
+        header = bytearray()
+        while len(header) < 12:
+            chunk = connection.recv(12 - len(header))
+            if not chunk:
+                break
+            header.extend(chunk)
+    if len(header) != 12 or bytes(header[:4]) != b"RTL0":
+        raise ValueError("The RTL-TCP server did not return a valid device header.")
+    tuner_type, gain_count = struct.unpack("!II", header[4:12])
+    gains = gain_values_for_tuner(tuner_type, gain_count)
+    return {
+        "source": "remote",
+        "tuner_type": tuner_type,
+        "tuner_name": TUNER_NAMES.get(tuner_type, "Unknown tuner"),
+        "gain_count": gain_count,
+        "gains_db": gains,
+        "gain_table_source": "standard RTL-SDR table" if gains else None,
+        "note": None if gains else "RTL-TCP reports the tuner and gain count, but not its gain values.",
+    }
+
+
+def load_rtlsdr_library() -> ctypes.CDLL:
+    library_names = [ctypes.util.find_library("rtlsdr")]
+    library_names.extend((
+        "/opt/homebrew/opt/rtl-sdr/lib/librtlsdr.0.dylib",
+        "/usr/local/opt/rtl-sdr/lib/librtlsdr.0.dylib",
+        "librtlsdr.so.0",
+        "librtlsdr.dll",
+    ))
+    library = None
+    for library_name in library_names:
+        if not library_name:
+            continue
+        try:
+            library = ctypes.CDLL(library_name)
+            break
+        except OSError:
+            continue
+    if library is None:
+        raise RuntimeError("Could not load librtlsdr. Install the RTL-SDR library and check device permissions.")
+    library.rtlsdr_get_device_count.argtypes = []
+    library.rtlsdr_get_device_count.restype = ctypes.c_uint32
+    library.rtlsdr_get_device_name.argtypes = [ctypes.c_uint32]
+    library.rtlsdr_get_device_name.restype = ctypes.c_char_p
+    library.rtlsdr_get_device_usb_strings.argtypes = [ctypes.c_uint32, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
+    library.rtlsdr_get_device_usb_strings.restype = ctypes.c_int
+    library.rtlsdr_open.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint32]
+    library.rtlsdr_open.restype = ctypes.c_int
+    library.rtlsdr_get_tuner_type.argtypes = [ctypes.c_void_p]
+    library.rtlsdr_get_tuner_type.restype = ctypes.c_int
+    library.rtlsdr_get_tuner_gains.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+    library.rtlsdr_get_tuner_gains.restype = ctypes.c_int
+    library.rtlsdr_close.argtypes = [ctypes.c_void_p]
+    library.rtlsdr_close.restype = ctypes.c_int
+    return library
+
+
+# libusb error codes returned by rtlsdr_open when another process holds the device.
+LIBUSB_ERROR_ACCESS = -3
+LIBUSB_ERROR_BUSY = -6
+
+
+def list_usb_devices() -> list[dict[str, Any]]:
+    library = load_rtlsdr_library()
+    devices = []
+    for index in range(library.rtlsdr_get_device_count()):
+        manufacturer = ctypes.create_string_buffer(256)
+        product = ctypes.create_string_buffer(256)
+        serial = ctypes.create_string_buffer(256)
+        library.rtlsdr_get_device_usb_strings(index, manufacturer, product, serial)
+        name = (library.rtlsdr_get_device_name(index) or b"").decode(errors="replace")
+        entry: dict[str, Any] = {
+            "index": index,
+            "name": name or "RTL-SDR",
+            "chip": "RTL2832U",
+            "manufacturer": manufacturer.value.decode(errors="replace").strip() or None,
+            "product": product.value.decode(errors="replace").strip() or None,
+            "serial": serial.value.decode(errors="replace").strip() or None,
+            "tuner_name": None,
+            "available": False,
+            "reason": None,
+        }
+        device = ctypes.c_void_p()
+        result = library.rtlsdr_open(ctypes.byref(device), index)
+        if result == 0:
+            try:
+                entry["tuner_name"] = TUNER_NAMES.get(library.rtlsdr_get_tuner_type(device), "Unknown tuner")
+                entry["available"] = True
+            finally:
+                library.rtlsdr_close(device)
+        elif result == LIBUSB_ERROR_BUSY or (result == LIBUSB_ERROR_ACCESS and sys.platform == "darwin"):
+            entry["reason"] = "Device claimed by another process"
+        elif result == LIBUSB_ERROR_ACCESS:
+            entry["reason"] = "Permission denied; check USB device permissions"
+        else:
+            entry["reason"] = f"Could not open device (error {result})"
+        devices.append(entry)
+    return devices
+
+
+def probe_usb_tuner(device_index: int) -> dict[str, Any]:
+    library = load_rtlsdr_library()
+    device = ctypes.c_void_p()
+    result = library.rtlsdr_open(ctypes.byref(device), device_index)
+    if result != 0:
+        raise RuntimeError(f"Could not open RTL-SDR device {device_index} (error {result}).")
+    try:
+        tuner_type = library.rtlsdr_get_tuner_type(device)
+        gain_count = library.rtlsdr_get_tuner_gains(device, None)
+        gains = (ctypes.c_int * gain_count)() if gain_count > 0 else None
+        if gains is not None:
+            gain_count = library.rtlsdr_get_tuner_gains(device, gains)
+            gains_db = [gains[index] / 10 for index in range(gain_count)]
+        else:
+            gains_db = []
+        return {
+            "source": "usb",
+            "device_index": device_index,
+            "tuner_type": tuner_type,
+            "tuner_name": TUNER_NAMES.get(tuner_type, "Unknown tuner"),
+            "gain_count": gain_count,
+            "gains_db": gains_db,
+            "gain_table_source": "device query",
+            "note": None if gains_db else "This tuner does not report discrete gain values.",
+        }
+    finally:
+        library.rtlsdr_close(device)
 
 
 def default_history_path() -> Path:
@@ -219,6 +416,10 @@ class PacketHistoryStore:
 
 
 class CaptureManager:
+    # (offset_tune, digital_agc) tried at each gain, most likely first: zero-IF tuners
+    # such as the FC0012 need both on to clear the centre spike and level the signal.
+    SCAN_FRONTEND_COMBOS = ((True, True), (True, False), (False, True), (False, False))
+
     def __init__(self) -> None:
         self.process: asyncio.subprocess.Process | None = None
         self.reader_task: asyncio.Task[None] | None = None
@@ -233,6 +434,23 @@ class CaptureManager:
         self.bias_tee = False
         self.mode = "433"
         self.meter_profile = "ert"
+        self.tuning_mode = "manual"
+        self.gain_db: float | None = None
+        self.ppm: int | None = None
+        self.offset_tune = False
+        self.digital_agc = False
+        self.scan_dwell_seconds = 3
+        self.tuner_capabilities: dict[str, Any] | None = None
+        self.tuner_capability_key: tuple[Any, ...] | None = None
+        self.tuner_scan_state = "idle"
+        self.tuner_scan_progress = 0
+        self.tuner_scan_total = 0
+        self.tuner_scan_message: str | None = None
+        self.offset_tune_before_scan = False
+        self.digital_agc_before_scan = False
+        self.scan_task: asyncio.Task[None] | None = None
+        self.scan_packet_event: asyncio.Event | None = None
+        self.scan_cancel_event: asyncio.Event | None = None
         self.packet_count = 0
         self.last_error: str | None = None
         self.history_error: str | None = None
@@ -242,6 +460,7 @@ class CaptureManager:
     def status(self) -> dict[str, Any]:
         return {
             "type": "status",
+            "version": APP_VERSION,
             "state": self.state,
             "source": self.source,
             "host": self.host,
@@ -250,6 +469,16 @@ class CaptureManager:
             "bias_tee": self.bias_tee,
             "mode": self.mode,
             "meter_profile": self.meter_profile,
+            "tuning_mode": self.tuning_mode,
+            "gain_db": self.gain_db,
+            "ppm": self.ppm,
+            "offset_tune": self.offset_tune,
+            "digital_agc": self.digital_agc,
+            "tuner_capabilities": self.tuner_capabilities,
+            "tuner_scan_state": self.tuner_scan_state,
+            "tuner_scan_progress": self.tuner_scan_progress,
+            "tuner_scan_total": self.tuner_scan_total,
+            "tuner_scan_message": self.tuner_scan_message,
             "packet_count": self.packet_count,
             "error": self.last_error,
             "history_error": self.history_error,
@@ -265,6 +494,54 @@ class CaptureManager:
                     pass
             queue.put_nowait(event)
 
+    @staticmethod
+    def _capability_key(
+        source: str,
+        host: str | None,
+        port: int | None,
+        device_index: int,
+    ) -> tuple[Any, ...]:
+        return source, host, port, device_index
+
+    async def probe_capabilities(
+        self,
+        source: Literal["remote", "usb"],
+        host: str | None,
+        port: int | None,
+        device_index: int,
+    ) -> dict[str, Any]:
+        if self.process and self.process.returncode is None:
+            key = self._capability_key(source, host, port, device_index)
+            if self.tuner_capability_key == key and self.tuner_capabilities:
+                return self.tuner_capabilities
+            raise HTTPException(status_code=409, detail="Disconnect before probing a different tuner.")
+
+        if source == "remote":
+            host = (host or "").strip()
+            if not port:
+                raise HTTPException(status_code=422, detail="Enter a valid RTL-TCP port before probing.")
+            if not HOST_PATTERN.fullmatch(host):
+                raise HTTPException(status_code=422, detail="Enter a valid hostname or IP address before probing.")
+            if host.startswith("["):
+                try:
+                    ipaddress.IPv6Address(host[1:-1].split("%", 1)[0])
+                except ipaddress.AddressValueError as exc:
+                    raise HTTPException(status_code=422, detail="Enter a valid IPv6 address.") from exc
+            probe = lambda: probe_remote_tuner(host, port)
+        else:
+            host = None
+            port = None
+            probe = lambda: probe_usb_tuner(device_index)
+
+        try:
+            capabilities = await asyncio.to_thread(probe)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=502, detail=f"Could not read tuner capabilities: {exc}") from exc
+        self.tuner_capabilities = capabilities
+        self.tuner_capability_key = self._capability_key(source, host, port, device_index)
+        self.publish(self.status())
+        return capabilities
+
     async def start(
         self,
         source: Literal["remote", "usb"],
@@ -274,6 +551,12 @@ class CaptureManager:
         bias_tee: bool = False,
         mode: CaptureMode = "433",
         meter_profile: Literal["ert", "wmbus"] = "ert",
+        tuning_mode: Literal["auto", "manual"] = "auto",
+        gain_db: float | None = None,
+        ppm: int | None = None,
+        offset_tune: bool = False,
+        scan_dwell_seconds: int = 3,
+        digital_agc: bool = False,
     ) -> dict[str, Any]:
         if source == "remote":
             host = (host or "").strip()
@@ -292,6 +575,15 @@ class CaptureManager:
 
         if self.process and self.process.returncode is None:
             raise HTTPException(status_code=409, detail="A capture is already running.")
+        capability_key = self._capability_key(source, host, port, device_index)
+        if self.tuner_capability_key != capability_key:
+            try:
+                await self.probe_capabilities(source, host, port, device_index)
+            except HTTPException:
+                if tuning_mode == "auto":
+                    raise
+        if tuning_mode == "auto" and not (self.tuner_capabilities or {}).get("gains_db"):
+            raise HTTPException(status_code=422, detail="Auto Lock requires reported tuner gain values. Use Manual mode instead.")
         executable = shutil.which("rtl_433")
         if not executable:
             raise HTTPException(status_code=503, detail="rtl_433 was not found. Install it and restart this app.")
@@ -306,9 +598,31 @@ class CaptureManager:
         self.bias_tee = bias_tee
         self.mode = mode
         self.meter_profile = meter_profile
-        return await self._launch()
+        self.tuning_mode = tuning_mode
+        self.gain_db = gain_db
+        self.ppm = ppm
+        self.offset_tune = offset_tune
+        self.digital_agc = digital_agc
+        self.scan_dwell_seconds = scan_dwell_seconds
+        self.tuner_scan_state = "idle"
+        self.tuner_scan_progress = 0
+        self.tuner_scan_message = None
+        if tuning_mode == "auto":
+            self.gain_db = self.tuner_capabilities["gains_db"][0]
+        self.scan_task = None
+        status = await self._launch()
+        if tuning_mode == "auto":
+            self.start_tuner_scan(
+                scan_dwell_seconds,
+                fallback_gain_db=None,
+                fallback_mode="auto",
+                fallback_offset_tune=offset_tune,
+                fallback_digital_agc=digital_agc,
+            )
+            status = self.status()
+        return status
 
-    async def _launch(self) -> dict[str, Any]:
+    async def _launch(self, preserve_bias_tee: bool = False) -> dict[str, Any]:
         executable = shutil.which("rtl_433")
         if not executable:
             raise HTTPException(status_code=503, detail="rtl_433 was not found. Install it and restart this app.")
@@ -329,13 +643,19 @@ class CaptureManager:
             if sample_rate:
                 mode_options.extend(["-s", sample_rate])
         device = f"rtl_tcp:{self.host}:{self.port}" if self.source == "remote" else str(self.device_index)
+        device_options = ["-d", device]
+        settings = [f"offset_tune={int(self.offset_tune)}", f"digital_agc={int(self.digital_agc)}"]
+        if not preserve_bias_tee:
+            settings.insert(0, f"biastee={int(self.bias_tee)}")
+        device_options.extend(["-t", ",".join(settings)])
+        tuning_options = ["-g", "auto" if self.gain_db is None else f"{self.gain_db:g}"]
+        if self.ppm is not None:
+            tuning_options.extend(["-p", str(self.ppm)])
         try:
             self.process = await asyncio.create_subprocess_exec(
                 executable,
-                "-d",
-                device,
-                "-t",
-                f"biastee={int(self.bias_tee)}",
+                *device_options,
+                *tuning_options,
                 "-F",
                 "json",
                 "-M",
@@ -351,6 +671,146 @@ class CaptureManager:
         self.state = "running"
         self.reader_task = asyncio.create_task(self._read_output(self.process))
         self.stderr_task = asyncio.create_task(self._read_errors(self.process))
+        self.publish(self.status())
+        return self.status()
+
+    def start_tuner_scan(
+        self,
+        scan_dwell_seconds: int,
+        fallback_gain_db: float | None,
+        fallback_mode: Literal["auto", "manual"],
+        fallback_offset_tune: bool,
+        fallback_digital_agc: bool = False,
+    ) -> dict[str, Any]:
+        if self.state != "running" or not self.process:
+            raise HTTPException(status_code=409, detail="Connect a receiver before scanning tuner settings.")
+        if self.scan_task and not self.scan_task.done():
+            raise HTTPException(status_code=409, detail="A tuner scan is already running.")
+        if not (self.tuner_capabilities or {}).get("gains_db"):
+            raise HTTPException(status_code=422, detail="This tuner has no verified discrete gain values to scan.")
+        pair_count = len(self.tuner_capabilities["gains_db"]) * len(self.SCAN_FRONTEND_COMBOS)
+        if pair_count > 300:
+            raise HTTPException(
+                status_code=422,
+                detail=f"This search has {pair_count} gain/offset/AGC combinations, exceeding the 300-pair limit.",
+            )
+        self.scan_dwell_seconds = scan_dwell_seconds
+        self.tuner_mode_before_scan = fallback_mode
+        self.gain_before_scan = fallback_gain_db
+        self.offset_tune_before_scan = fallback_offset_tune
+        self.digital_agc_before_scan = fallback_digital_agc
+        self.scan_packet_event = asyncio.Event()
+        self.scan_cancel_event = asyncio.Event()
+        self.tuner_scan_state = "scanning"
+        self.tuner_scan_progress = 0
+        self.tuner_scan_total = pair_count
+        self.tuner_scan_message = "Trying each gain with offset tuning and RTL AGC on and off; lock occurs after a decoded packet."
+        self.tuning_mode = "auto"
+        self.scan_task = asyncio.create_task(self._run_tuner_scan())
+        self.publish(self.status())
+        return self.status()
+
+    async def _restart_for_tuning(self) -> None:
+        process = self.process
+        self.process = None
+        await self._terminate(process)
+        self.stderr_lines.clear()
+        self.last_error = None
+        await self._launch(preserve_bias_tee=True)
+
+    async def _wait_for_scan_packet(self) -> bool | None:
+        assert self.scan_packet_event is not None
+        assert self.scan_cancel_event is not None
+        packet_wait = asyncio.create_task(self.scan_packet_event.wait())
+        cancel_wait = asyncio.create_task(self.scan_cancel_event.wait())
+        done, pending = await asyncio.wait(
+            {packet_wait, cancel_wait},
+            timeout=self.scan_dwell_seconds,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        if cancel_wait in done and cancel_wait.result():
+            return None
+        return packet_wait in done and packet_wait.result()
+
+    async def _run_tuner_scan(self) -> None:
+        original_gain = self.gain_before_scan
+        original_mode = self.tuner_mode_before_scan
+        original_offset_tune = self.offset_tune_before_scan
+        original_digital_agc = self.digital_agc_before_scan
+        gains = sorted((self.tuner_capabilities or {}).get("gains_db", []), reverse=True)
+        candidates = [
+            (gain, offset_tune, digital_agc)
+            for gain in gains
+            for offset_tune, digital_agc in self.SCAN_FRONTEND_COMBOS
+        ]
+        try:
+            for index, (gain, offset_tune, digital_agc) in enumerate(candidates, start=1):
+                if self.scan_cancel_event and self.scan_cancel_event.is_set():
+                    self.tuner_scan_state = "cancelled"
+                    self.tuner_scan_message = "Tuner scan stopped."
+                    return
+                self.gain_db = gain
+                self.offset_tune = offset_tune
+                self.digital_agc = digital_agc
+                self.tuner_scan_progress = index
+                if self.scan_packet_event:
+                    self.scan_packet_event.clear()
+                self.publish(self.status())
+                await self._restart_for_tuning()
+                packet_found = await self._wait_for_scan_packet()
+                if packet_found is None:
+                    self.tuner_scan_state = "cancelled"
+                    self.tuner_scan_message = "Tuner scan stopped."
+                    return
+                if packet_found:
+                    self.tuner_scan_state = "locked"
+                    offset_label = "on" if offset_tune else "off"
+                    agc_label = "on" if digital_agc else "off"
+                    ppm_note = f"; manual PPM {self.ppm:+d}" if self.ppm is not None else "; no PPM correction"
+                    self.tuner_scan_message = f"Decoded packet at {gain:g} dB with offset tuning {offset_label}, RTL AGC {agc_label}{ppm_note}."
+                    self.publish(self.status())
+                    return
+
+            self.gain_db = original_gain
+            self.offset_tune = original_offset_tune
+            self.digital_agc = original_digital_agc
+            self.tuning_mode = original_mode
+            await self._restart_for_tuning()
+            self.tuner_scan_state = "not_found"
+            self.tuner_scan_message = "No decoded packet found; previous tuning settings restored."
+        except Exception as exc:
+            self.tuner_scan_state = "error"
+            self.tuner_scan_message = f"Tuner scan failed: {exc}"
+        finally:
+            self.scan_task = None
+            self.publish(self.status())
+
+    async def _cancel_tuner_scan(self) -> None:
+        task = self.scan_task
+        if task and not task.done():
+            if self.scan_cancel_event:
+                self.scan_cancel_event.set()
+            await task
+        self.scan_task = None
+
+    async def apply_manual_tuning(
+        self, gain_db: float | None, ppm: int | None, offset_tune: bool, digital_agc: bool = False
+    ) -> dict[str, Any]:
+        if self.state != "running" or not self.process:
+            raise HTTPException(status_code=409, detail="Connect a receiver before applying manual tuner settings.")
+        await self._cancel_tuner_scan()
+        self.tuning_mode = "manual"
+        self.gain_db = gain_db
+        self.ppm = ppm
+        self.offset_tune = offset_tune
+        self.digital_agc = digital_agc
+        self.tuner_scan_state = "idle"
+        self.tuner_scan_message = None
+        await self._restart_for_tuning()
         self.publish(self.status())
         return self.status()
 
@@ -377,6 +837,7 @@ class CaptureManager:
             raise
 
     async def stop(self) -> dict[str, Any]:
+        await self._cancel_tuner_scan()
         process = self.process
         source = self.source
         host, port, device_index = self.host, self.port, self.device_index
@@ -447,6 +908,8 @@ class CaptureManager:
                 continue
             if isinstance(packet, dict):
                 self.packet_count += 1
+                if self.tuner_scan_state == "scanning" and self.scan_packet_event:
+                    self.scan_packet_event.set()
                 try:
                     await self.packet_history.append(packet)
                     self.history_error = None
@@ -483,7 +946,7 @@ async def lifespan(_: FastAPI):
         await manager.stop()
 
 
-app = FastAPI(title="Airwave RF Monitor", lifespan=lifespan)
+app = FastAPI(title="Airwave RF Monitor", version=APP_VERSION, lifespan=lifespan)
 
 
 @app.get("/")
@@ -506,6 +969,53 @@ async def connect(payload: ConnectRequest) -> dict[str, Any]:
         payload.bias_tee,
         payload.mode,
         payload.meter_profile,
+        payload.tuning_mode,
+        payload.gain_db,
+        payload.ppm,
+        payload.offset_tune,
+        payload.scan_dwell_seconds,
+        payload.digital_agc,
+    )
+
+
+@app.get("/api/usb/devices")
+async def usb_devices() -> dict[str, Any]:
+    try:
+        devices = await asyncio.to_thread(list_usb_devices)
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    capturing = manager.source == "usb" and manager.process is not None and manager.process.returncode is None
+    for device in devices:
+        if capturing and device["index"] == manager.device_index:
+            device["reason"] = "In use by this app"
+    return {"devices": devices}
+
+
+@app.post("/api/tuner/capabilities")
+async def tuner_capabilities(payload: TunerProbeRequest) -> dict[str, Any]:
+    return await manager.probe_capabilities(
+        payload.source,
+        payload.host,
+        payload.port,
+        payload.device_index,
+    )
+
+
+@app.post("/api/tuner/manual")
+async def manual_tuning(payload: ManualTuningRequest) -> dict[str, Any]:
+    return await manager.apply_manual_tuning(
+        payload.gain_db, payload.ppm, payload.offset_tune, payload.digital_agc
+    )
+
+
+@app.post("/api/tuner/scan")
+async def tuner_scan(payload: AutoTuningRequest) -> dict[str, Any]:
+    return manager.start_tuner_scan(
+        payload.scan_dwell_seconds,
+        fallback_gain_db=manager.gain_db,
+        fallback_mode=manager.tuning_mode,
+        fallback_offset_tune=manager.offset_tune,
+        fallback_digital_agc=manager.digital_agc,
     )
 
 

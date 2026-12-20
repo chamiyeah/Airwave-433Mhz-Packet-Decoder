@@ -38,6 +38,9 @@ done
 install -d -m 755 "$INSTALL_DIR" "$INSTALL_DIR/src/screenshots"
 install -m 644 "$SOURCE_DIR/app.py" "$SOURCE_DIR/index.html" "$SOURCE_DIR/requirements.txt" "$SOURCE_DIR/README.md" "$INSTALL_DIR/"
 install -m 755 "$SOURCE_DIR/start.sh" "$INSTALL_DIR/start.sh"
+if [ -f "$SOURCE_DIR/VERSION" ]; then
+    install -m 644 "$SOURCE_DIR/VERSION" "$INSTALL_DIR/VERSION"
+fi
 
 if [ -f "$SOURCE_DIR/src/screenshots/Screenshot 1.jpg" ]; then
     install -m 644 "$SOURCE_DIR/src/screenshots/Screenshot 1.jpg" "$INSTALL_DIR/src/screenshots/Screenshot 1.jpg"
