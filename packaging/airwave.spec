@@ -18,7 +18,11 @@ analysis = Analysis(
         (str(ROOT / "VERSION"), "."),
         (str(ICONS / "icon.png"), "src/screenshots"),
     ],
-    hiddenimports=collect_submodules("uvicorn"),
+    hiddenimports=(
+        collect_submodules("uvicorn")
+        + collect_submodules("keyring.backends")
+        + collect_submodules("psycopg")
+    ),
     excludes=["pytest"],
 )
 pyz = PYZ(analysis.pure)

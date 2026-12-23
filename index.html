@@ -60,6 +60,9 @@
     .brand-name { font: 700 15px var(--display); letter-spacing: .08em; }
     .brand-sub { margin-left: 3px; color: var(--muted); font: 11px var(--mono); letter-spacing: .04em; }
     .top-status { display: flex; align-items: center; gap: 9px; color: #647168; font: 11px var(--mono); letter-spacing: .03em; text-transform: uppercase; }
+    .top-actions { display: flex; align-items: center; gap: 20px; }
+    .settings-button { min-height: 34px; padding: 0 11px; color: #f1f5ed; background: var(--forest); border: 1px solid var(--forest); border-radius: 4px; font: 10px var(--mono); }
+    .settings-button:hover { border-color: var(--forest-light); background: var(--forest-light); }
     .status-light { width: 8px; height: 8px; border-radius: 50%; background: #abb3a8; box-shadow: 0 0 0 4px rgba(171, 179, 168, .18); }
     .top-status[data-state="running"] .status-light { background: #51a66f; box-shadow: 0 0 0 4px rgba(81, 166, 111, .16); }
     .top-status[data-state="error"] .status-light { background: var(--coral); box-shadow: 0 0 0 4px rgba(232, 117, 82, .17); }
@@ -215,6 +218,29 @@
     .history-chart-empty strong { color: #34443a; font: 500 13px var(--display); }
     .history-chart-meta { display: flex; justify-content: space-between; gap: 12px; padding-top: 11px; border-top: 1px solid #e0e5dc; }
     .history-chart-meta span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-tools { display: grid; gap: 16px; margin-top: 22px; }
+    .history-tool-panel { min-width: 0; padding: 18px; background: rgba(251,252,248,.72); border: 1px solid #dce1d7; border-radius: 6px; }
+    .history-tool-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .history-tool-heading h3 { margin: 0; color: #25372c; font: 600 15px var(--display); }
+    .history-tool-heading p { margin: 5px 0 0; color: #788179; font: 10px/1.5 var(--sans); }
+    .history-packet-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-bottom: 10px; }
+    .history-packet-form .field span, .history-clear-range .field span { display: block; margin-bottom: 7px; color: #6f7a71; font: 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+    .history-packet-form .field input, .history-clear-range .field input { width: 100%; height: 38px; padding: 0 9px; color: var(--ink); background: rgba(255,255,255,.75); border: 1px solid #d5dcd2; border-radius: 4px; font: 10px var(--mono); }
+    .history-action-button { min-height: 38px; padding: 0 14px; color: #f1f5ed; background: var(--forest); border: 0; border-radius: 4px; font: 500 11px var(--display); }
+    .history-action-button:hover:not(:disabled) { background: var(--forest-light); }
+    .history-action-button:disabled, .history-clear-button:disabled { opacity: .55; cursor: not-allowed; }
+    .history-packet-status, .history-clear-message { min-height: 16px; margin: 0 0 10px; color: #68746b; font: 10px/1.5 var(--mono); }
+    .history-packet-status[data-error="true"], .history-clear-message[data-error="true"] { color: #bb503a; }
+    .history-load-older { margin-top: 12px; }
+    .history-load-older[hidden] { display: none; }
+    .history-clear-panel { border-color: #e5d7d1; }
+    .history-clear-warning { max-width: 650px; }
+    .history-clear-range { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+    .history-clear-range .field { width: min(190px, 100%); }
+    .history-date-separator { padding-bottom: 11px; color: #788179; font: 10px var(--mono); }
+    .history-clear-button { min-height: 36px; padding: 0 11px; color: #405248; background: rgba(255,255,255,.55); border: 1px solid #d5dcd2; border-radius: 4px; font: 10px var(--mono); }
+    .history-clear-button:hover:not(:disabled) { border-color: #c5775e; }
+    .history-clear-button.danger { color: #a64c32; border-color: #e2c3b9; }
     .feed-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin: 0 0 15px; }
     .feed-heading h2 { margin: 0; font: 600 19px var(--display); }
     .feed-actions { display: flex; align-items: center; gap: 10px; }
@@ -226,6 +252,31 @@
     .text-button:hover { color: var(--forest); }
     .feed-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; padding-top: 11px; border-top: 1px solid #dfe4dc; }
     .feed-pagination[hidden] { display: none; }
+    .settings-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(16, 29, 22, .45); }
+    .settings-backdrop[hidden] { display: none; }
+    .settings-panel { width: min(620px, 100%); max-height: min(90vh, 820px); overflow-y: auto; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 20px 60px rgba(20,35,25,.22); }
+    .settings-header { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .settings-header h2 { margin: 0; font: 600 21px var(--display); }
+    .settings-header p { margin: 6px 0 0; color: #788179; font-size: 11px; line-height: 1.5; }
+    .settings-close { width: 32px; height: 32px; color: #657269; background: transparent; border: 1px solid #d5dcd2; border-radius: 4px; font-size: 18px; }
+    .settings-section { padding: 17px 0; border-top: 1px solid var(--line); }
+    .settings-section h3 { margin: 0 0 13px; font: 600 13px var(--display); }
+    .settings-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .settings-toggle-row strong { display: block; color: #293a30; font: 600 12px var(--display); }
+    .settings-toggle-row p, .settings-note { margin: 5px 0 0; color: #788179; font: 10px/1.5 var(--sans); }
+    .settings-toggle input { accent-color: var(--forest-light); }
+    .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; }
+    .settings-grid .field input, .settings-grid .field select { height: 38px; }
+    .settings-grid .wide { grid-column: 1 / -1; }
+    .settings-grid .field select { width: 100%; padding: 0 9px; color: var(--ink); background: rgba(255,255,255,.62); border: 1px solid #d5dcd2; border-radius: 5px; font: 11px var(--sans); }
+    .settings-scan-row { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; }
+    .settings-scan-row select { flex: 1; min-width: 0; height: 36px; padding: 0 9px; color: var(--ink); background: #fff; border: 1px solid #d5dcd2; border-radius: 4px; font-size: 11px; }
+    .settings-checkbox { display: flex; align-items: center; gap: 8px; margin-top: 13px; color: #53645a; font-size: 11px; }
+    .settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .settings-status { min-height: 16px; color: #68746b; font: 10px/1.5 var(--mono); }
+    .settings-status[data-error="true"] { color: #bb503a; }
+    .settings-save { min-height: 38px; padding: 0 16px; color: #173124; background: var(--lime); border: 0; border-radius: 5px; font: 600 11px var(--display); }
+    .settings-save:disabled, .history-clear-button:disabled { opacity: .6; cursor: wait; }
     .page-button { min-height: 32px; padding: 0 11px; color: #405248; background: rgba(255,255,255,.55); border: 1px solid #d5dcd2; border-radius: 4px; font: 10px var(--mono); }
     .page-button:hover:not(:disabled) { border-color: #7c9a7f; }
     .page-button:disabled { color: #a4aca3; cursor: default; }
@@ -290,6 +341,8 @@
       .overview { grid-template-columns: 1fr; gap: 30px; }
       .history-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
       .history-device-list { max-height: 230px; }
+      .history-packet-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .history-action-button { grid-column: 1 / -1; }
       .side-rail { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 22px 0 0; border-top: 1px solid var(--line); border-left: 0; }
       .rail-block + .rail-block { margin: 0; padding: 0; border: 0; }
     }
@@ -306,6 +359,8 @@
       .connection-form { grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; }
       .feed-heading { align-items: start; flex-direction: column; }
       .history-heading { align-items: start; flex-direction: column; gap: 5px; }
+      .history-packet-form { grid-template-columns: minmax(0, 1fr); }
+      .history-action-button { grid-column: auto; }
       .history-chart-panel { padding: 13px; }
       .history-chart-toolbar { align-items: stretch; flex-direction: column; }
       .history-selects select { min-width: 0; max-width: none; flex: 1; }
@@ -334,10 +389,95 @@
       <a class="brand" href="#" aria-label="Airwave home">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="brand-name">AIRWAVE</span>
-        <span class="brand-sub">FIELD MONITOR v 0.1.3</span>
+        <span class="brand-sub">FIELD MONITOR v 0.1.4</span>
       </a>
-      <div class="top-status" id="top-status" data-state="idle"><span class="status-light"></span><span id="status-label">Not connected</span></div>
+      <div class="top-actions">
+        <div class="top-status" id="top-status" data-state="idle"><span class="status-light"></span><span id="status-label">Not connected</span></div>
+        <button class="settings-button" id="app-settings-button" type="button" aria-haspopup="dialog">App settings</button>
+      </div>
     </header>
+
+    <div class="settings-backdrop" id="settings-backdrop" hidden>
+      <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="settings-header">
+          <div>
+            <h2 id="settings-title">App settings</h2>
+            <p>Choose where Airwave saves future decoded packets.</p>
+          </div>
+          <button class="settings-close" id="settings-close" type="button" aria-label="Close settings">×</button>
+        </div>
+        <form id="settings-form">
+          <section class="settings-section">
+            <div class="settings-toggle-row">
+              <div>
+                <strong>Save packet history</strong>
+                <p>Turn this off to keep new packets only in the live view.</p>
+              </div>
+              <label class="settings-toggle"><input id="save-history-toggle" type="checkbox" checked aria-label="Save packet history"></label>
+            </div>
+          </section>
+          <section class="settings-section">
+            <h3>History destination</h3>
+            <div class="field">
+              <label for="history-storage-select">Save history in</label>
+              <select id="history-storage-select" class="usb-device-select">
+                <option value="json">JSON Lines file (default)</option>
+                <option value="postgres">PostgreSQL database</option>
+              </select>
+            </div>
+            <p class="settings-note" id="json-history-size">JSON file: checking size…</p>
+            <p class="settings-note">Switching destinations affects future packets only; existing history is not migrated.</p>
+          </section>
+          <section class="settings-section" id="postgres-settings" hidden>
+            <h3>PostgreSQL connection</h3>
+            <div class="settings-scan-row">
+              <button class="page-button" id="scan-databases" type="button">Scan local</button>
+              <select id="database-instances" aria-label="Detected local PostgreSQL ports">
+                <option value="">No scanned instance selected</option>
+              </select>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <label for="database-host">Host</label>
+                <input id="database-host" class="mono-input" value="127.0.0.1" maxlength="253" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="database-port">Port</label>
+                <input id="database-port" class="mono-input" type="number" min="1" max="65535" value="5432">
+              </div>
+              <div class="field">
+                <label for="database-name">Database</label>
+                <input id="database-name" class="mono-input" value="airwave" maxlength="63" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="database-username">Username</label>
+                <input id="database-username" class="mono-input" autocomplete="username" maxlength="128">
+              </div>
+              <div class="field wide">
+                <label for="database-password">Password</label>
+                <input id="database-password" type="password" autocomplete="new-password" maxlength="512">
+              </div>
+              <div class="field wide">
+                <label for="database-sslmode">Connection security</label>
+                <select id="database-sslmode">
+                  <option value="require">Require encrypted connection</option>
+                  <option value="verify-full">Verify certificate and host</option>
+                  <option value="disable">No TLS (localhost only)</option>
+                </select>
+              </div>
+            </div>
+            <label class="settings-checkbox"><input id="create-database" type="checkbox"> Create database if it does not exist (requires permission)</label>
+            <p class="settings-note">The password is stored in your OS credential manager, not in Airwave settings. A secure credential manager is required. Local scan checks PostgreSQL’s standard ports 5432–5439.</p>
+            <button class="page-button" id="sync-json-history" type="button" disabled>Sync JSON to database</button>
+            <p class="settings-note">Imports missing JSON records into the saved PostgreSQL connection. Existing database records are never replaced.</p>
+          </section>
+          <div class="settings-footer">
+            <span class="settings-status" id="settings-status" role="status" aria-live="polite"></span>
+            <button class="settings-save" id="settings-save" type="submit">Save settings</button>
+          </div>
+        </form>
+      </section>
+    </div>
 
     <main>
       <section class="intro" aria-labelledby="page-title">
@@ -555,6 +695,51 @@
             <div class="history-chart-meta"><span id="history-point-count">No measurements selected</span><span class="history-storage" id="history-storage"></span></div>
           </section>
         </div>
+        <div class="history-tools">
+          <section class="history-tool-panel" aria-labelledby="history-packet-search-title">
+            <div class="history-tool-heading">
+              <div>
+                <h3 id="history-packet-search-title">Find packets</h3>
+                <p>Search saved packets for the selected device and time window.</p>
+              </div>
+            </div>
+            <form class="history-packet-form" id="history-packet-search-form">
+              <label class="field" for="history-packet-start">
+                <span>From</span>
+                <input id="history-packet-start" type="datetime-local" required>
+              </label>
+              <label class="field" for="history-packet-end">
+                <span>To</span>
+                <input id="history-packet-end" type="datetime-local" required>
+              </label>
+              <button class="history-action-button" id="history-packet-search" type="submit" disabled>Search packets</button>
+            </form>
+            <p class="history-search-status" id="history-packet-status" role="status" aria-live="polite">Select a device, choose a time range, then search.</p>
+            <div class="feed-table">
+              <div class="feed-labels" aria-hidden="true"><span>Time</span><span>Device</span><span>Protocol</span><span>Reading</span></div>
+              <div class="packet-list" id="history-packet-list" aria-live="polite">
+                <div class="history-empty-list">Packet results will appear here after you search.</div>
+              </div>
+            </div>
+            <button class="page-button history-load-older" id="history-packet-older" type="button" hidden>Load older packets</button>
+          </section>
+          <section class="history-tool-panel history-clear-panel" aria-labelledby="history-clear-title">
+            <div class="history-tool-heading">
+              <div>
+                <h3 id="history-clear-title">Clear data</h3>
+                <p class="history-clear-warning">Permanently deletes saved packets from the selected history destination. This cannot be undone.</p>
+              </div>
+            </div>
+            <div class="history-clear-range" aria-label="Clear history by date">
+              <label class="field" for="history-start-date"><span>From date</span><input id="history-start-date" type="date" aria-label="Clear history start date"></label>
+              <span class="history-date-separator" aria-hidden="true">to</span>
+              <label class="field" for="history-end-date"><span>To date</span><input id="history-end-date" type="date" aria-label="Clear history end date"></label>
+              <button class="history-clear-button danger" id="clear-history-range" type="button">Clear date range</button>
+              <button class="history-clear-button danger" id="clear-history-all" type="button">Clear all history</button>
+            </div>
+            <p class="history-clear-message" id="history-clear-message" role="status" aria-live="polite"></p>
+          </section>
+        </div>
       </section>
     </main>
     <footer><span>AIRWAVE / RTL_433 DECODE MONITOR by <br><a href="https://github.com/chamiyeah" target="_blank" rel="noopener noreferrer">Chamiyeah</a></span><span><span id="app-version"></span>LOCAL SESSION <span id="session-time"></span></span></footer>
@@ -616,6 +801,37 @@
     const historyChartEmpty = document.querySelector("#history-chart-empty");
     const historyPointCount = document.querySelector("#history-point-count");
     const historyStorage = document.querySelector("#history-storage");
+    const historyPacketSearchForm = document.querySelector("#history-packet-search-form");
+    const historyPacketStart = document.querySelector("#history-packet-start");
+    const historyPacketEnd = document.querySelector("#history-packet-end");
+    const historyPacketSearchButton = document.querySelector("#history-packet-search");
+    const historyPacketStatus = document.querySelector("#history-packet-status");
+    const historyPacketList = document.querySelector("#history-packet-list");
+    const historyPacketOlderButton = document.querySelector("#history-packet-older");
+    const appSettingsButton = document.querySelector("#app-settings-button");
+    const settingsBackdrop = document.querySelector("#settings-backdrop");
+    const settingsCloseButton = document.querySelector("#settings-close");
+    const settingsForm = document.querySelector("#settings-form");
+    const saveHistoryToggle = document.querySelector("#save-history-toggle");
+    const historyStorageSelect = document.querySelector("#history-storage-select");
+    const jsonHistorySize = document.querySelector("#json-history-size");
+    const postgresSettings = document.querySelector("#postgres-settings");
+    const databaseHostInput = document.querySelector("#database-host");
+    const databasePortInput = document.querySelector("#database-port");
+    const databaseNameInput = document.querySelector("#database-name");
+    const databaseUsernameInput = document.querySelector("#database-username");
+    const databasePasswordInput = document.querySelector("#database-password");
+    const databaseSslmodeSelect = document.querySelector("#database-sslmode");
+    const createDatabaseToggle = document.querySelector("#create-database");
+    const databaseInstancesSelect = document.querySelector("#database-instances");
+    const settingsStatus = document.querySelector("#settings-status");
+    const settingsSaveButton = document.querySelector("#settings-save");
+    const settingsSyncButton = document.querySelector("#sync-json-history");
+    const historyStartDate = document.querySelector("#history-start-date");
+    const historyEndDate = document.querySelector("#history-end-date");
+    const historyClearMessage = document.querySelector("#history-clear-message");
+    const clearHistoryRangeButton = document.querySelector("#clear-history-range");
+    const clearHistoryAllButton = document.querySelector("#clear-history-all");
     const sourceButtons = [...document.querySelectorAll(".source-option")];
     const modeButtons = [...document.querySelectorAll(".mode-option:not(.tuning-mode-option)")];
     const bandField = document.querySelector("#band-field");
@@ -655,6 +871,13 @@
     let historySearchTimer = null;
     let historyPoints = [];
     let historyFieldInfo = null;
+    let historyPacketResults = [];
+    let historyPacketCursor = null;
+    let historyPacketHasMore = false;
+    let historyPacketSearchDone = false;
+    let historyPacketSearchGeneration = 0;
+    let appSettings = null;
+    let settingsReturnFocus = null;
 
     const spectrum = document.querySelector("#spectrum");
     for (let index = 0; index < 43; index += 1) {
@@ -968,6 +1191,21 @@
         : { hour: "numeric", minute: "2-digit" }).format(date);
     }
 
+    function formatHistoryAxisTime(timestamp, timeSpan) {
+      const date = new Date(timestamp);
+      let options;
+      if (timeSpan < 60 * 60 * 1000) {
+        options = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false };
+      } else if (timeSpan <= 24 * 60 * 60 * 1000) {
+        options = { hour: "2-digit", minute: "2-digit", hour12: false };
+      } else if (timeSpan <= 45 * 24 * 60 * 60 * 1000) {
+        options = { month: "short", day: "numeric" };
+      } else {
+        options = { month: "short", year: "2-digit" };
+      }
+      return new Intl.DateTimeFormat(undefined, options).format(date);
+    }
+
     function drawHistoryChart(points, field) {
       if (!points.length) {
         setHistoryEmpty("No measurements in this range", "Try a wider time range or another measurement.");
@@ -999,7 +1237,9 @@
       const firstTime = times[0];
       const lastTime = times[times.length - 1];
       const timeSpan = Math.max(lastTime - firstTime, 1);
-      const x = (time) => margin.left + ((time - firstTime) / timeSpan) * plotWidth;
+      const x = (time) => timeSpan === 1
+        ? margin.left + plotWidth / 2
+        : margin.left + ((time - firstTime) / timeSpan) * plotWidth;
       const y = (value) => margin.top + (1 - (value - minimum) / (maximum - minimum)) * plotHeight;
 
       context.font = "10px 'DM Mono', monospace";
@@ -1054,13 +1294,22 @@
         context.fill();
       });
 
-      context.textAlign = "left";
       context.textBaseline = "top";
       context.fillStyle = "#7d887f";
-      context.fillText(formatHistoryTime(points[0].time, true), margin.left, margin.top + plotHeight + 12);
-      const lastLabel = formatHistoryTime(points[points.length - 1].time, true);
-      context.textAlign = "right";
-      context.fillText(lastLabel, bounds.width - margin.right, margin.top + plotHeight + 12);
+      const tickCount = timeSpan === 1 ? 1 : Math.max(2, Math.min(6, Math.floor(plotWidth / 90) + 1));
+      for (let tick = 0; tick < tickCount; tick += 1) {
+        const tickTime = tickCount === 1
+          ? firstTime
+          : firstTime + (timeSpan * tick) / (tickCount - 1);
+        const tickX = x(tickTime);
+        context.strokeStyle = "#e0e5dc";
+        context.beginPath();
+        context.moveTo(tickX, margin.top);
+        context.lineTo(tickX, margin.top + plotHeight);
+        context.stroke();
+        context.textAlign = tick === 0 ? "left" : tick === tickCount - 1 ? "right" : "center";
+        context.fillText(formatHistoryAxisTime(tickTime, lastTime - firstTime), tickX, margin.top + plotHeight + 12);
+      }
       historyPointCount.textContent = `${points.length.toLocaleString()} samples · ${field.label}${field.unit ? ` (${field.unit})` : ""}`;
     }
 
@@ -1101,13 +1350,14 @@
       try {
         const result = await request(`/api/history/devices?${params}`);
         historyTotal.textContent = `${result.packet_count.toLocaleString()} saved packets`;
-        historyStorage.textContent = `LOCAL JSONL · ${result.storage_path}`;
+        historyStorage.textContent = `${result.storage === "postgres" ? "POSTGRES" : "JSONL"} · ${result.storage_path}`;
         const previousKey = selectedHistoryDevice?.key;
         historyDevices = result.devices;
         selectedHistoryDevice = historyDevices.find((device) => device.key === previousKey) || null;
         renderHistoryDevices(historyDevices);
         if (selectedHistoryDevice) await loadHistoryFields();
         else {
+          resetHistoryPacketSearch();
           historyDeviceTitle.textContent = "Select a device";
           historyDeviceSubtitle.textContent = "Choose a device to explore its measurements.";
           historyFieldSelect.replaceChildren(new Option("Select measurement", ""));
@@ -1123,6 +1373,7 @@
     async function selectHistoryDevice(device) {
       selectedHistoryDevice = device;
       renderHistoryDevices(historyDevices);
+      resetHistoryPacketSearch();
       await loadHistoryFields();
     }
 
@@ -1176,12 +1427,311 @@
       }
     }
 
+    function resetHistoryPacketSearch() {
+      historyPacketSearchGeneration += 1;
+      historyPacketResults = [];
+      historyPacketCursor = null;
+      historyPacketHasMore = false;
+      historyPacketSearchDone = false;
+      historyPacketSearchButton.disabled = !selectedHistoryDevice;
+      historyPacketStatus.textContent = selectedHistoryDevice
+        ? "Choose a time range, then search for this device's packets."
+        : "Select a device, choose a time range, then search.";
+      historyPacketStatus.dataset.error = "false";
+      historyPacketList.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "history-empty-list";
+      empty.textContent = "Packet results will appear here after you search.";
+      historyPacketList.append(empty);
+      historyPacketOlderButton.hidden = true;
+    }
+
+    function renderHistoryPacketResults() {
+      historyPacketList.replaceChildren();
+      if (!historyPacketSearchDone) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty-list";
+        empty.textContent = "Packet results will appear here after you search.";
+        historyPacketList.append(empty);
+        historyPacketOlderButton.hidden = true;
+        return;
+      }
+      if (!historyPacketResults.length) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty-list";
+        empty.textContent = "No packets matched this device and time range.";
+        historyPacketList.append(empty);
+      } else {
+        historyPacketResults.forEach(({ packet, saved_at }, index) => {
+          const shownPacket = { ...packet, time: packet.time || saved_at };
+          historyPacketList.append(createPacketRow(shownPacket, index));
+        });
+      }
+      historyPacketOlderButton.hidden = !historyPacketHasMore;
+      historyPacketStatus.textContent = historyPacketHasMore
+        ? `Showing ${historyPacketResults.length.toLocaleString()} packets. Load older results to continue.`
+        : `${historyPacketResults.length.toLocaleString()} packets found.`;
+    }
+
+    async function searchHistoryPackets(reset = true) {
+      if (!selectedHistoryDevice) return;
+      const start = new Date(historyPacketStart.value);
+      const end = new Date(historyPacketEnd.value);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
+        historyPacketStatus.textContent = "Choose a valid start and end time; the start must be earlier.";
+        historyPacketStatus.dataset.error = "true";
+        return;
+      }
+      const generation = historyPacketSearchGeneration;
+      if (reset) {
+        historyPacketResults = [];
+        historyPacketCursor = null;
+        historyPacketSearchDone = true;
+        historyPacketHasMore = false;
+        historyPacketList.replaceChildren();
+        historyPacketStatus.textContent = "Searching saved packets…";
+      }
+      historyPacketSearchButton.disabled = true;
+      historyPacketOlderButton.disabled = true;
+      historyPacketStatus.dataset.error = "false";
+      const params = new URLSearchParams({
+        device_key: selectedHistoryDevice.key,
+        start_at: start.toISOString(),
+        end_at: end.toISOString(),
+        limit: "100",
+      });
+      if (!reset && historyPacketCursor) {
+        params.set("before_at", historyPacketCursor.saved_at);
+        params.set("before_id", String(historyPacketCursor.id));
+      }
+      try {
+        const result = await request(`/api/history/packets?${params}`);
+        if (generation !== historyPacketSearchGeneration) return;
+        historyPacketResults.push(...result.packets);
+        historyPacketCursor = result.next_cursor;
+        historyPacketHasMore = result.has_more;
+        renderHistoryPacketResults();
+      } catch (error) {
+        if (generation !== historyPacketSearchGeneration) return;
+        historyPacketStatus.textContent = error.message;
+        historyPacketStatus.dataset.error = "true";
+        if (reset) {
+          historyPacketList.replaceChildren();
+          historyPacketOlderButton.hidden = true;
+        }
+      } finally {
+        if (generation === historyPacketSearchGeneration) {
+          historyPacketSearchButton.disabled = !selectedHistoryDevice;
+          historyPacketOlderButton.disabled = false;
+        }
+      }
+    }
+
     const historyChartObserver = new ResizeObserver(() => {
       if (activeView === "history" && historyPoints.length && historyFieldInfo) {
         drawHistoryChart(historyPoints, historyFieldInfo);
       }
     });
     historyChartObserver.observe(historyChart);
+
+    function formatBytes(bytes) {
+      if (!bytes) return "0 bytes";
+      const units = ["bytes", "KB", "MB", "GB", "TB"];
+      const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return `${(bytes / 1024 ** unitIndex).toFixed(unitIndex ? 1 : 0)} ${units[unitIndex]}`;
+    }
+
+    function updateSettingsDestination() {
+      const usePostgres = historyStorageSelect.value === "postgres";
+      postgresSettings.hidden = !usePostgres;
+      [
+        databaseHostInput, databasePortInput, databaseNameInput,
+        databaseUsernameInput, databasePasswordInput, databaseSslmodeSelect,
+        createDatabaseToggle, databaseInstancesSelect,
+      ].forEach((control) => { control.disabled = !usePostgres; });
+      databaseHostInput.required = usePostgres;
+      databasePortInput.required = usePostgres;
+      databaseNameInput.required = usePostgres;
+      databaseUsernameInput.required = usePostgres;
+      settingsSyncButton.disabled = !usePostgres || appSettings?.storage !== "postgres";
+    }
+
+    function renderAppSettings(settings) {
+      appSettings = settings;
+      saveHistoryToggle.checked = settings.save_history;
+      historyStorageSelect.value = settings.storage;
+      databaseHostInput.value = settings.host;
+      databasePortInput.value = String(settings.port);
+      databaseNameInput.value = settings.database;
+      databaseUsernameInput.value = settings.username;
+      databasePasswordInput.value = "";
+      databaseSslmodeSelect.value = settings.sslmode;
+      jsonHistorySize.textContent = `JSON file size: ${formatBytes(settings.json_size_bytes)} · ${settings.json_path}`;
+      settingsStatus.textContent = settings.storage === "postgres" && !settings.password_saved
+        ? "The database password needs to be entered again."
+        : "";
+      settingsStatus.dataset.error = "false";
+      updateSettingsDestination();
+    }
+
+    async function loadAppSettings() {
+      renderAppSettings(await request("/api/settings"));
+    }
+
+    async function openSettings() {
+      settingsReturnFocus = document.activeElement;
+      settingsBackdrop.hidden = false;
+      settingsStatus.textContent = "Loading settings…";
+      settingsStatus.dataset.error = "false";
+      settingsCloseButton.focus();
+      try {
+        await loadAppSettings();
+      } catch (error) {
+        settingsStatus.textContent = error.message;
+        settingsStatus.dataset.error = "true";
+      }
+    }
+
+    function closeSettings() {
+      settingsBackdrop.hidden = true;
+      if (settingsReturnFocus instanceof HTMLElement) settingsReturnFocus.focus();
+    }
+
+    async function scanPostgresInstances() {
+      const scanButton = document.querySelector("#scan-databases");
+      scanButton.disabled = true;
+      scanButton.textContent = "Scanning…";
+      settingsStatus.textContent = "";
+      try {
+        const { instances } = await request("/api/history/database/scan");
+        databaseInstancesSelect.replaceChildren(new Option(
+          instances.length ? "Select a detected local port" : "No PostgreSQL ports found (5432–5439)",
+          "",
+        ));
+        instances.forEach((instance) => {
+          const value = `${instance.host}:${instance.port}`;
+          databaseInstancesSelect.add(new Option(value, value));
+        });
+        if (!instances.length) {
+          settingsStatus.textContent = "No open TCP ports found in the standard PostgreSQL range.";
+        }
+      } catch (error) {
+        settingsStatus.textContent = error.message;
+        settingsStatus.dataset.error = "true";
+      } finally {
+        scanButton.disabled = false;
+        scanButton.textContent = "Scan local";
+      }
+    }
+
+    async function submitSettings(event) {
+      event.preventDefault();
+      settingsSaveButton.disabled = true;
+      settingsStatus.textContent = "Testing and saving…";
+      settingsStatus.dataset.error = "false";
+      try {
+        const settings = await request("/api/settings", {
+          method: "POST",
+          body: JSON.stringify({
+            save_history: saveHistoryToggle.checked,
+            storage: historyStorageSelect.value,
+            host: databaseHostInput.value.trim(),
+            port: Number(databasePortInput.value),
+            database: databaseNameInput.value.trim(),
+            username: databaseUsernameInput.value.trim(),
+            password: databasePasswordInput.value,
+            sslmode: databaseSslmodeSelect.value,
+            create_database: createDatabaseToggle.checked,
+          }),
+        });
+        renderAppSettings(settings);
+        settingsStatus.textContent = "Settings saved.";
+        if (activeView === "history") await loadHistoryDevices();
+      } catch (error) {
+        settingsStatus.textContent = error.message;
+        settingsStatus.dataset.error = "true";
+      } finally {
+        settingsSaveButton.disabled = false;
+      }
+    }
+
+    async function syncJsonHistory() {
+      settingsSyncButton.disabled = true;
+      settingsStatus.textContent = "Syncing JSON history…";
+      settingsStatus.dataset.error = "false";
+      try {
+        const result = await request("/api/history/sync-json", { method: "POST" });
+        const skipped = `${result.skipped.toLocaleString()} existing or repeated records skipped`;
+        const invalid = result.invalid
+          ? ` · ${result.invalid.toLocaleString()} invalid JSON records skipped`
+          : "";
+        settingsStatus.textContent = `Sync complete: ${result.imported.toLocaleString()} imported · ${skipped}${invalid}`;
+        settingsStatus.dataset.error = String(result.invalid > 0);
+        if (activeView === "history") await loadHistoryDevices();
+      } catch (error) {
+        settingsStatus.textContent = error.message;
+        settingsStatus.dataset.error = "true";
+      } finally {
+        settingsSyncButton.disabled = historyStorageSelect.value !== "postgres" || appSettings?.storage !== "postgres";
+      }
+    }
+
+    async function clearHistory(clearAll) {
+      if (!clearAll && (!historyStartDate.value || !historyEndDate.value)) {
+        historyClearMessage.textContent = "Choose both dates.";
+        historyClearMessage.dataset.error = "true";
+        return;
+      }
+      if (!clearAll && historyStartDate.value > historyEndDate.value) {
+        historyClearMessage.textContent = "The start date must be on or before the end date.";
+        historyClearMessage.dataset.error = "true";
+        return;
+      }
+      const confirmation = clearAll
+        ? "Permanently delete all saved packet history from the selected destination? This cannot be undone."
+        : `Permanently delete saved packets from ${historyStartDate.value} through ${historyEndDate.value}? This cannot be undone.`;
+      if (!window.confirm(confirmation)) return;
+      clearHistoryRangeButton.disabled = true;
+      clearHistoryAllButton.disabled = true;
+      historyClearMessage.textContent = "Clearing history…";
+      historyClearMessage.dataset.error = "false";
+      try {
+        const result = await request("/api/history/clear", {
+          method: "POST",
+          body: JSON.stringify({
+            clear_all: clearAll,
+            ...(clearAll ? {} : selectedHistoryDateBounds()),
+          }),
+        });
+        historyClearMessage.textContent = `${result.deleted.toLocaleString()} packet${result.deleted === 1 ? "" : "s"} deleted.`;
+        if (appSettings) appSettings = result.settings;
+        resetHistoryPacketSearch();
+        await loadHistoryDevices();
+      } catch (error) {
+        historyClearMessage.textContent = error.message;
+        historyClearMessage.dataset.error = "true";
+      } finally {
+        clearHistoryRangeButton.disabled = false;
+        clearHistoryAllButton.disabled = false;
+      }
+    }
+
+    function localDateInputValue(date = new Date()) {
+      const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+      return localDate.toISOString().slice(0, 10);
+    }
+
+    function localDateTimeInputValue(date) {
+      const localDateTime = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+      return localDateTime.toISOString().slice(0, 16);
+    }
+
+    function selectedHistoryDateBounds() {
+      const start = new Date(`${historyStartDate.value}T00:00:00`);
+      const end = new Date(`${historyEndDate.value}T00:00:00`);
+      end.setDate(end.getDate() + 1);
+      return { start_at: start.toISOString(), end_at: end.toISOString() };
+    }
 
     function updateStatus(status) {
       if (status.version) document.querySelector("#app-version").textContent = `V${status.version} · `;
@@ -1385,6 +1935,31 @@
     });
     historyFieldSelect.addEventListener("change", loadHistorySeries);
     historyRangeSelect.addEventListener("change", loadHistorySeries);
+    historyPacketSearchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      searchHistoryPackets(true);
+    });
+    historyPacketOlderButton.addEventListener("click", () => searchHistoryPackets(false));
+    appSettingsButton.addEventListener("click", openSettings);
+    settingsCloseButton.addEventListener("click", closeSettings);
+    settingsBackdrop.addEventListener("click", (event) => {
+      if (event.target === settingsBackdrop) closeSettings();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !settingsBackdrop.hidden) closeSettings();
+    });
+    settingsForm.addEventListener("submit", submitSettings);
+    historyStorageSelect.addEventListener("change", updateSettingsDestination);
+    settingsSyncButton.addEventListener("click", syncJsonHistory);
+    document.querySelector("#scan-databases").addEventListener("click", scanPostgresInstances);
+    databaseInstancesSelect.addEventListener("change", () => {
+      const match = databaseInstancesSelect.value.match(/^(.+):(\d+)$/);
+      if (!match) return;
+      databaseHostInput.value = match[1];
+      databasePortInput.value = match[2];
+    });
+    clearHistoryRangeButton.addEventListener("click", () => clearHistory(false));
+    clearHistoryAllButton.addEventListener("click", () => clearHistory(true));
     modeButtons.forEach((button) => button.addEventListener("click", () => {
       selectedMode = button.dataset.mode === "other" ? bandSelect.value : button.dataset.mode;
       updateModeDisplay();
@@ -1437,6 +2012,14 @@
     });
 
     updateTuningControls();
+    historyStartDate.value = localDateInputValue();
+    historyEndDate.value = localDateInputValue();
+    const historySearchEnd = new Date();
+    const historySearchStart = new Date(historySearchEnd.getTime() - 24 * 60 * 60 * 1000);
+    historyPacketStart.value = localDateTimeInputValue(historySearchStart);
+    historyPacketEnd.value = localDateTimeInputValue(historySearchEnd);
+    resetHistoryPacketSearch();
+    updateSettingsDestination();
     const eventSource = new EventSource("/api/events");
     eventSource.onmessage = ({ data }) => {
       const event = JSON.parse(data);
@@ -1448,6 +2031,10 @@
       statusLabel.textContent = "Stream reconnecting";
     };
     request("/api/status").then(updateStatus).catch((error) => { errorMessage.textContent = error.message; });
+    loadAppSettings().catch((error) => {
+      settingsStatus.textContent = error.message;
+      settingsStatus.dataset.error = "true";
+    });
     request("/api/history/devices").then(() => { historyTab.hidden = false; }).catch(() => { historyTab.hidden = true; });
   </script>
 </body>

@@ -1,6 +1,8 @@
 import asyncio
 import ctypes
 import ctypes.util
+import hashlib
+import heapq
 import ipaddress
 import json
 import math
@@ -10,8 +12,9 @@ import shutil
 import socket
 import struct
 import sys
+import threading
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -35,6 +38,7 @@ def read_version() -> str:
 APP_VERSION = read_version()
 HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.%]+\])\Z")
 MEASUREMENT_PATTERN = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?:\s+(.+?))?\s*$")
+POSTGRES_SSL_REQUEST_CODE = 80877103
 CaptureMode = Literal["433", "315", "418", "868", "915", "utility"]
 
 
@@ -74,6 +78,24 @@ class AutoTuningRequest(BaseModel):
 
 class BiasTeeRequest(BaseModel):
     enabled: bool
+
+
+class HistorySettingsRequest(BaseModel):
+    save_history: bool = True
+    storage: Literal["json", "postgres"] = "json"
+    host: str = Field(default="127.0.0.1", min_length=1, max_length=253)
+    port: int = Field(default=5432, ge=1, le=65535)
+    database: str = Field(default="airwave", min_length=1, max_length=63)
+    username: str = Field(default="", max_length=128)
+    password: str = Field(default="", max_length=512)
+    sslmode: Literal["require", "verify-full", "disable"] = "require"
+    create_database: bool = False
+
+
+class HistoryClearRequest(BaseModel):
+    clear_all: bool = False
+    start_at: datetime | None = None
+    end_at: datetime | None = None
 
 
 TUNER_NAMES = {
@@ -261,6 +283,230 @@ class PacketHistoryStore:
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or default_history_path()
+        self.settings_path = self.path.parent / "settings.json"
+        self._settings_lock = threading.RLock()
+        self._file_lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._write_connection: Any = None
+        self._write_connection_key: str | None = None
+        self.settings = self._load_settings()
+
+    @staticmethod
+    def _default_settings() -> dict[str, Any]:
+        return {
+            "save_history": True,
+            "storage": "json",
+            "host": "127.0.0.1",
+            "port": 5432,
+            "database": "airwave",
+            "username": "",
+            "sslmode": "require",
+        }
+
+    def _load_settings(self) -> dict[str, Any]:
+        if not self.settings_path.exists():
+            return self._default_settings()
+        try:
+            loaded = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Could not read history settings at {self.settings_path}: {exc}") from exc
+        if not isinstance(loaded, dict):
+            raise RuntimeError(f"History settings at {self.settings_path} must contain a JSON object.")
+        settings = self._default_settings()
+        settings.update({key: loaded[key] for key in settings if key in loaded})
+        if settings["storage"] not in ("json", "postgres") or not isinstance(settings["save_history"], bool):
+            raise RuntimeError(f"History settings at {self.settings_path} contain invalid storage options.")
+        return settings
+
+    def _write_settings(self, settings: dict[str, Any]) -> None:
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        temporary_path = self.settings_path.with_suffix(".tmp")
+        descriptor = os.open(temporary_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as settings_file:
+                json.dump(settings, settings_file, separators=(",", ":"), ensure_ascii=True)
+                settings_file.flush()
+                os.fsync(settings_file.fileno())
+            os.replace(temporary_path, self.settings_path)
+            if os.name != "nt":
+                os.chmod(self.settings_path, 0o600)
+        except OSError:
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass
+            raise
+
+    def public_settings(self) -> dict[str, Any]:
+        with self._settings_lock:
+            return {
+                **self.settings,
+                "password_saved": self._password_is_saved() if self.settings["storage"] == "postgres" else False,
+                "json_size_bytes": self.path.stat().st_size if self.path.exists() else 0,
+                "json_path": str(self.path),
+                "settings_path": str(self.settings_path),
+            }
+
+    @staticmethod
+    def _credential_account(settings: dict[str, Any]) -> str:
+        identity = "\0".join(str(settings.get(key) or "") for key in ("host", "port", "database", "username"))
+        return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _keyring():
+        try:
+            import keyring
+        except ImportError as exc:
+            raise RuntimeError("The secure credential-store package is unavailable. Reinstall Airwave with its dependencies.") from exc
+        backend = keyring.get_keyring()
+        secure_prefixes = (
+            "keyring.backends.macOS",
+            "keyring.backends.Windows",
+            "keyring.backends.SecretService",
+            "keyring.backends.kwallet",
+        )
+        if not any(type(backend).__module__.startswith(prefix) for prefix in secure_prefixes):
+            raise RuntimeError("No supported secure OS credential store is available. Configure Keychain, Windows Credential Manager, Secret Service, or KWallet.")
+        return keyring
+
+    def _get_saved_password(self, settings: dict[str, Any]) -> str | None:
+        keyring = self._keyring()
+        try:
+            return keyring.get_password("Airwave PostgreSQL", self._credential_account(settings))
+        except keyring.errors.KeyringError as exc:
+            raise RuntimeError(f"Could not read the PostgreSQL password from the OS credential store: {exc}") from exc
+
+    def _password_is_saved(self) -> bool:
+        try:
+            return self._get_saved_password(self.settings) is not None
+        except RuntimeError:
+            return False
+
+    def _database_password(self, settings: dict[str, Any]) -> str:
+        password = self._get_saved_password(settings)
+        if password is None:
+            raise RuntimeError("The PostgreSQL password is not available in the OS credential store. Re-enter it in App settings.")
+        return password
+
+    @staticmethod
+    def _connect_postgres(settings: dict[str, Any], password: str, database: str | None = None):
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise RuntimeError("The PostgreSQL driver is unavailable. Reinstall Airwave with its dependencies.") from exc
+        try:
+            host = settings["host"]
+            if host.startswith("[") and host.endswith("]"):
+                host = host[1:-1]
+            return psycopg.connect(
+                host=host,
+                port=settings["port"],
+                dbname=database or settings["database"],
+                user=settings["username"],
+                password=password,
+                sslmode=settings["sslmode"],
+                connect_timeout=5,
+                application_name="Airwave",
+            )
+        except psycopg.Error as exc:
+            raise RuntimeError(f"Could not connect to PostgreSQL: {exc}") from exc
+
+    @classmethod
+    def _initialize_postgres(cls, settings: dict[str, Any], password: str, create_database: bool) -> None:
+        try:
+            import psycopg
+            from psycopg import sql
+        except ImportError as exc:
+            raise RuntimeError("The PostgreSQL driver is unavailable. Reinstall Airwave with its dependencies.") from exc
+
+        try:
+            if create_database:
+                with cls._connect_postgres(settings, password, "postgres") as connection:
+                    connection.autocommit = True
+                    exists = connection.execute(
+                        "SELECT 1 FROM pg_database WHERE datname = %s",
+                        (settings["database"],),
+                    ).fetchone()
+                    if not exists:
+                        connection.execute(
+                            sql.SQL("CREATE DATABASE {}").format(sql.Identifier(settings["database"]))
+                        )
+            with cls._connect_postgres(settings, password) as connection:
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS airwave_packet_history (
+                        id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        saved_at TIMESTAMPTZ NOT NULL,
+                        packet JSONB NOT NULL
+                    )
+                    """
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS airwave_packet_history_saved_at_idx "
+                    "ON airwave_packet_history (saved_at)"
+                )
+                connection.commit()
+        except psycopg.Error as exc:
+            raise RuntimeError(f"Could not prepare PostgreSQL history storage: {exc}") from exc
+
+    def save_settings(self, request: HistorySettingsRequest) -> dict[str, Any]:
+        with self._settings_lock:
+            new_settings = {
+                "save_history": request.save_history,
+                "storage": request.storage,
+                "host": request.host.strip(),
+                "port": request.port,
+                "database": request.database.strip(),
+                "username": request.username.strip(),
+                "sslmode": request.sslmode,
+            }
+            if request.storage == "postgres":
+                if not HOST_PATTERN.fullmatch(new_settings["host"]):
+                    raise ValueError("Enter a valid PostgreSQL hostname or IP address.")
+                if not new_settings["database"] or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_$-]{0,62}", new_settings["database"]):
+                    raise ValueError("Use a PostgreSQL database name with up to 63 letters, numbers, underscores, or hyphens.")
+                if not new_settings["username"]:
+                    raise ValueError("Enter a PostgreSQL username.")
+                if request.sslmode == "disable":
+                    parsed_host = new_settings["host"]
+                    if parsed_host.startswith("[") and parsed_host.endswith("]"):
+                        parsed_host = parsed_host[1:-1]
+                    try:
+                        local_host = ipaddress.ip_address(parsed_host).is_loopback
+                    except ValueError:
+                        local_host = parsed_host.casefold() == "localhost"
+                    if not local_host:
+                        raise ValueError("Unencrypted PostgreSQL connections are allowed only to localhost.")
+                password = request.password
+                if not password and self._credential_account(new_settings) == self._credential_account(self.settings):
+                    password = self._database_password(self.settings)
+                if not password:
+                    raise ValueError("Enter the PostgreSQL password.")
+                keyring = self._keyring()
+                self._initialize_postgres(new_settings, password, request.create_database)
+                try:
+                    keyring.set_password("Airwave PostgreSQL", self._credential_account(new_settings), password)
+                except keyring.errors.KeyringError as exc:
+                    raise RuntimeError(f"Could not save the PostgreSQL password to the OS credential store: {exc}") from exc
+            self._write_settings(new_settings)
+            self.settings = new_settings
+            return self.public_settings()
+
+    @contextmanager
+    def _active_database(self):
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise RuntimeError("The PostgreSQL driver is unavailable. Reinstall Airwave with its dependencies.") from exc
+        with self._settings_lock:
+            settings = dict(self.settings)
+        if settings["storage"] != "postgres":
+            raise RuntimeError("PostgreSQL storage is not selected.")
+        try:
+            with self._connect_postgres(settings, self._database_password(settings)) as connection:
+                yield connection
+        except psycopg.Error as exc:
+            raise RuntimeError(f"PostgreSQL history operation failed: {exc}") from exc
 
     @staticmethod
     def device_key(packet: dict[str, Any]) -> str:
@@ -307,6 +553,15 @@ class PacketHistoryStore:
         return number, unit
 
     def _records(self):
+        if self.settings["storage"] == "postgres":
+            with self._active_database() as connection:
+                with connection.cursor(name="airwave_history_records") as cursor:
+                    cursor.execute("SELECT saved_at, packet FROM airwave_packet_history ORDER BY id")
+                    while rows := cursor.fetchmany(500):
+                        for saved_at, packet in rows:
+                            if isinstance(packet, dict):
+                                yield saved_at.isoformat(), packet
+            return
         if not self.path.exists():
             return
         with self.path.open("r", encoding="utf-8") as history_file:
@@ -319,22 +574,145 @@ class PacketHistoryStore:
                     yield record.get("saved_at", ""), record["packet"]
 
     async def append(self, packet: dict[str, Any]) -> None:
+        with self._settings_lock:
+            settings = dict(self.settings)
+        if not settings["save_history"]:
+            if self._write_connection is not None:
+                await asyncio.to_thread(self.close)
+            return
         saved_at = datetime.now(timezone.utc).isoformat()
         record = {"saved_at": saved_at, "packet": packet}
-        line = json.dumps(record, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n"
-        await asyncio.to_thread(self._append_line, line)
+        if settings["storage"] == "postgres":
+            await asyncio.to_thread(self._append_postgres, saved_at, packet)
+        else:
+            if self._write_connection is not None:
+                await asyncio.to_thread(self.close)
+            line = json.dumps(record, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n"
+            await asyncio.to_thread(self._append_line, line)
+
+    def _append_postgres(self, saved_at: str, packet: dict[str, Any]) -> None:
+        try:
+            import psycopg
+            from psycopg.types.json import Jsonb
+        except ImportError as exc:
+            raise RuntimeError("The PostgreSQL driver is unavailable. Reinstall Airwave with its dependencies.") from exc
+
+        with self._write_lock:
+            with self._settings_lock:
+                settings = dict(self.settings)
+            password = self._database_password(settings)
+            connection_key = hashlib.sha256(
+                json.dumps([settings, password], sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            if self._write_connection is None or self._write_connection_key != connection_key:
+                self._close_write_connection_locked()
+                self._write_connection = self._connect_postgres(settings, password)
+                self._write_connection_key = connection_key
+            try:
+                self._write_connection.execute(
+                    "INSERT INTO airwave_packet_history (saved_at, packet) VALUES (%s, %s)",
+                    (saved_at, Jsonb(packet)),
+                )
+                self._write_connection.commit()
+            except psycopg.Error as exc:
+                self._close_write_connection_locked()
+                raise RuntimeError(f"Could not save packet history to PostgreSQL: {exc}") from exc
+
+    def sync_json_to_postgres(self) -> dict[str, int]:
+        with self._settings_lock:
+            if self.settings["storage"] != "postgres":
+                raise RuntimeError("Select PostgreSQL as the history destination before syncing JSON history.")
+
+        imported = 0
+        valid_records = 0
+        invalid_records = 0
+        with self._active_database() as connection:
+            if not self.path.exists():
+                return {"imported": 0, "skipped": 0, "invalid": 0}
+            connection.execute("SELECT pg_advisory_xact_lock(%s, %s)", (0x415757, 1))
+            with connection.cursor() as cursor, self._file_lock:
+                cursor.execute(
+                    """
+                    CREATE TEMP TABLE airwave_json_history_sync (
+                        saved_at TIMESTAMPTZ NOT NULL,
+                        packet JSONB NOT NULL
+                    ) ON COMMIT DROP
+                    """
+                )
+                with cursor.copy(
+                    "COPY airwave_json_history_sync (saved_at, packet) FROM STDIN"
+                ) as copy:
+                    with self.path.open("r", encoding="utf-8") as history_file:
+                        for line in history_file:
+                            try:
+                                record = json.loads(line)
+                                if not isinstance(record, dict) or not isinstance(record.get("packet"), dict):
+                                    raise ValueError("Invalid history record.")
+                                saved_at = record.get("saved_at")
+                                if not isinstance(saved_at, str):
+                                    raise ValueError("History record has no saved timestamp.")
+                                timestamp = datetime.fromisoformat(saved_at.replace("Z", "+00:00"))
+                                if timestamp.tzinfo is None:
+                                    timestamp = timestamp.replace(tzinfo=timezone.utc)
+                                packet_json = json.dumps(
+                                    record["packet"],
+                                    separators=(",", ":"),
+                                    ensure_ascii=False,
+                                    allow_nan=False,
+                                )
+                            except (json.JSONDecodeError, TypeError, ValueError, OverflowError):
+                                invalid_records += 1
+                                continue
+                            copy.write_row((timestamp.astimezone(timezone.utc), packet_json))
+                            valid_records += 1
+
+                cursor.execute(
+                    """
+                    INSERT INTO airwave_packet_history (saved_at, packet)
+                    SELECT source.saved_at, source.packet
+                    FROM (
+                        SELECT DISTINCT saved_at, packet
+                        FROM airwave_json_history_sync
+                    ) AS source
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM airwave_packet_history AS existing
+                        WHERE existing.saved_at = source.saved_at
+                          AND existing.packet = source.packet
+                    )
+                    """
+                )
+                imported = cursor.rowcount
+
+        return {
+            "imported": imported,
+            "skipped": valid_records - imported,
+            "invalid": invalid_records,
+        }
+
+    def _close_write_connection_locked(self) -> None:
+        connection = self._write_connection
+        self._write_connection = None
+        self._write_connection_key = None
+        if connection is not None:
+            connection.close()
+
+    def close(self) -> None:
+        with self._write_lock:
+            self._close_write_connection_locked()
 
     def _append_line(self, line: str) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        if os.name != "nt":
-            try:
-                os.fchmod(descriptor, 0o600)
-            except OSError:
-                os.close(descriptor)
-                raise
-        with os.fdopen(descriptor, "a", encoding="utf-8") as history_file:
-            history_file.write(line)
+        with self._file_lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            if os.name != "nt":
+                try:
+                    os.fchmod(descriptor, 0o600)
+                except OSError:
+                    os.close(descriptor)
+                    raise
+            with os.fdopen(descriptor, "a", encoding="utf-8") as history_file:
+                history_file.write(line)
 
     def devices(self, search: str = "") -> dict[str, Any]:
         devices: dict[str, dict[str, Any]] = {}
@@ -365,7 +743,81 @@ class PacketHistoryStore:
             ).casefold()
         ]
         matches.sort(key=lambda device: (-device["count"], device["model"].casefold(), device["last_seen"]))
-        return {"devices": matches, "packet_count": packet_count, "storage_path": str(self.path)}
+        storage_path = str(self.path) if self.settings["storage"] == "json" else (
+            f"PostgreSQL · {self.settings['host']}:{self.settings['port']}/{self.settings['database']}"
+        )
+        return {
+            "devices": matches,
+            "packet_count": packet_count,
+            "storage": self.settings["storage"],
+            "storage_path": storage_path,
+        }
+
+    def clear(self, clear_all: bool, start_at: datetime | None, end_at: datetime | None) -> int:
+        if not clear_all:
+            if start_at is None or end_at is None:
+                raise ValueError("Choose both a start date and an end date, or select clear all.")
+            if start_at.tzinfo is None or end_at.tzinfo is None:
+                raise ValueError("Date range values must include a timezone.")
+            start_at = start_at.astimezone(timezone.utc)
+            end_at = end_at.astimezone(timezone.utc)
+            if start_at >= end_at:
+                raise ValueError("The start date must be on or before the end date.")
+        if self.settings["storage"] == "postgres":
+            with self._active_database() as connection:
+                if clear_all:
+                    result = connection.execute("DELETE FROM airwave_packet_history")
+                else:
+                    result = connection.execute(
+                        "DELETE FROM airwave_packet_history WHERE saved_at >= %s AND saved_at < %s",
+                        (start_at, end_at),
+                    )
+                return result.rowcount
+
+        if not self.path.exists():
+            return 0
+        if clear_all:
+            start = end = None
+        else:
+            assert start_at is not None and end_at is not None
+            start, end = start_at, end_at
+        removed = 0
+        with self._file_lock:
+            temporary_path = self.path.with_suffix(".tmp")
+            descriptor = os.open(temporary_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                with os.fdopen(descriptor, "w", encoding="utf-8") as history_file:
+                    with self.path.open("r", encoding="utf-8") as source_file:
+                        for line in source_file:
+                            try:
+                                record = json.loads(line)
+                                saved_value = record.get("saved_at") if isinstance(record, dict) else None
+                                saved_at = datetime.fromisoformat(str(saved_value).replace("Z", "+00:00")) if saved_value else None
+                                if saved_at is not None and saved_at.tzinfo is None:
+                                    saved_at = saved_at.replace(tzinfo=timezone.utc)
+                                if saved_at is not None:
+                                    saved_at = saved_at.astimezone(timezone.utc)
+                            except (json.JSONDecodeError, TypeError, ValueError):
+                                saved_at = None
+                            should_remove = clear_all
+                            if not clear_all and saved_at is not None and start is not None and end is not None:
+                                should_remove = start <= saved_at < end
+                            if should_remove:
+                                removed += 1
+                            else:
+                                history_file.write(line)
+                    history_file.flush()
+                    os.fsync(history_file.fileno())
+                os.replace(temporary_path, self.path)
+                if os.name != "nt":
+                    os.chmod(self.path, 0o600)
+            except OSError:
+                try:
+                    temporary_path.unlink()
+                except OSError:
+                    pass
+                raise
+        return removed
 
     def fields(self, device_key: str) -> list[dict[str, Any]]:
         fields: dict[str, dict[str, Any]] = {}
@@ -413,6 +865,97 @@ class PacketHistoryStore:
             points.append({"time": timestamp.isoformat(), "value": value})
         points.sort(key=lambda point: point["time"])
         return points[-2000:]
+
+    def search_packets(
+        self,
+        device_key: str,
+        start_at: datetime,
+        end_at: datetime,
+        before_at: datetime | None = None,
+        before_id: int | None = None,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        if start_at.tzinfo is None or end_at.tzinfo is None:
+            raise ValueError("Search time range values must include a timezone.")
+        start_at = start_at.astimezone(timezone.utc)
+        end_at = end_at.astimezone(timezone.utc)
+        if start_at >= end_at:
+            raise ValueError("The start time must be before the end time.")
+        if (before_at is None) != (before_id is None):
+            raise ValueError("Both packet cursor values must be provided together.")
+        if before_at is not None:
+            if before_at.tzinfo is None or before_id is None or before_id < 1:
+                raise ValueError("The packet cursor is invalid.")
+            before_at = before_at.astimezone(timezone.utc)
+        if limit < 1 or limit > 100:
+            raise ValueError("Search page size must be between 1 and 100.")
+
+        page: list[dict[str, Any]] = []
+        if self.settings["storage"] == "postgres":
+            query = (
+                "SELECT id, saved_at, packet FROM airwave_packet_history "
+                "WHERE saved_at >= %s AND saved_at < %s"
+            )
+            parameters: list[Any] = [start_at, end_at]
+            if before_at is not None:
+                query += " AND (saved_at, id) < (%s, %s)"
+                parameters.extend((before_at, before_id))
+            query += " ORDER BY saved_at DESC, id DESC"
+            with self._active_database() as connection:
+                with connection.cursor(name="airwave_packet_search") as cursor:
+                    cursor.execute(query, parameters)
+                    while rows := cursor.fetchmany(500):
+                        for row_id, saved_at, packet in rows:
+                            if not isinstance(packet, dict) or self.device_key(packet) != device_key:
+                                continue
+                            page.append({
+                                "id": row_id,
+                                "saved_at": saved_at.isoformat(),
+                                "packet": packet,
+                            })
+                            if len(page) > limit:
+                                break
+                        if len(page) > limit:
+                            break
+        elif self.path.exists():
+            newest_matches: list[tuple[datetime, int, str, dict[str, Any]]] = []
+            with self.path.open("r", encoding="utf-8") as history_file:
+                for row_id, line in enumerate(history_file, start=1):
+                    try:
+                        record = json.loads(line)
+                        packet = record.get("packet") if isinstance(record, dict) else None
+                        saved_value = record.get("saved_at") if isinstance(record, dict) else None
+                        if not isinstance(packet, dict) or not saved_value or self.device_key(packet) != device_key:
+                            continue
+                        saved_at = datetime.fromisoformat(str(saved_value).replace("Z", "+00:00"))
+                        if saved_at.tzinfo is None:
+                            saved_at = saved_at.replace(tzinfo=timezone.utc)
+                        saved_at = saved_at.astimezone(timezone.utc)
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        continue
+                    if not start_at <= saved_at < end_at:
+                        continue
+                    if before_at is not None and (saved_at, row_id) >= (before_at, before_id):
+                        continue
+                    item = (saved_at, row_id, saved_at.isoformat(), packet)
+                    if len(newest_matches) < limit + 1:
+                        heapq.heappush(newest_matches, item)
+                    elif item[:2] > newest_matches[0][:2]:
+                        heapq.heapreplace(newest_matches, item)
+            for saved_at, row_id, saved_at_text, packet in sorted(
+                newest_matches, key=lambda match: (match[0], match[1]), reverse=True
+            ):
+                page.append({"id": row_id, "saved_at": saved_at_text, "packet": packet})
+        else:
+            return {"packets": [], "has_more": False, "next_cursor": None}
+
+        has_more = len(page) > limit
+        page = page[:limit]
+        next_cursor = (
+            {"saved_at": page[-1]["saved_at"], "id": page[-1]["id"]}
+            if has_more and page else None
+        )
+        return {"packets": page, "has_more": has_more, "next_cursor": next_cursor}
 
 
 class CaptureManager:
@@ -913,7 +1456,7 @@ class CaptureManager:
                 try:
                     await self.packet_history.append(packet)
                     self.history_error = None
-                except (OSError, ValueError) as exc:
+                except (OSError, TypeError, ValueError, RuntimeError) as exc:
                     self.history_error = f"Could not save packet history: {exc}"
                     self.publish({"type": "history_error", "message": self.history_error})
                 self.publish({"type": "packet", "packet": packet})
@@ -939,14 +1482,41 @@ class CaptureManager:
 manager = CaptureManager()
 
 
+def scan_local_postgres_ports() -> list[dict[str, Any]]:
+    instances = []
+    for port in range(5432, 5440):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2) as connection:
+                connection.settimeout(0.2)
+                connection.sendall(struct.pack("!II", 8, POSTGRES_SSL_REQUEST_CODE))
+                if connection.recv(1) in (b"S", b"N"):
+                    instances.append({"host": "127.0.0.1", "port": port})
+        except OSError:
+            continue
+    return instances
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
-    if manager.process is not None:
-        await manager.stop()
+    try:
+        if manager.process is not None:
+            await manager.stop()
+    finally:
+        manager.packet_history.close()
 
 
 app = FastAPI(title="Airwave RF Monitor", version=APP_VERSION, lifespan=lifespan)
+
+
+def require_local_request(request: Request) -> None:
+    client_host = request.client.host if request.client else ""
+    try:
+        is_local = ipaddress.ip_address(client_host).is_loopback
+    except ValueError:
+        is_local = client_host.casefold() == "localhost"
+    if not is_local:
+        raise HTTPException(status_code=403, detail="This settings action is available only from a local browser connection.")
 
 
 @app.get("/")
@@ -957,6 +1527,39 @@ async def index() -> FileResponse:
 @app.get("/api/status")
 async def status() -> dict[str, Any]:
     return manager.status()
+
+
+@app.get("/api/settings")
+async def history_settings(request: Request) -> dict[str, Any]:
+    require_local_request(request)
+    try:
+        return await asyncio.to_thread(manager.packet_history.public_settings)
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=500, detail=f"Could not read app settings: {exc}") from exc
+
+
+@app.post("/api/settings")
+async def save_history_settings(payload: HistorySettingsRequest, request: Request) -> dict[str, Any]:
+    require_local_request(request)
+    try:
+        return await asyncio.to_thread(manager.packet_history.save_settings, payload)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/history/sync-json")
+async def sync_json_history(request: Request) -> dict[str, int]:
+    require_local_request(request)
+    try:
+        return await asyncio.to_thread(manager.packet_history.sync_json_to_postgres)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"Could not sync JSON packet history: {exc}") from exc
+
+
+@app.get("/api/history/database/scan")
+async def scan_history_databases(request: Request) -> dict[str, Any]:
+    require_local_request(request)
+    return {"instances": await asyncio.to_thread(scan_local_postgres_ports)}
 
 
 @app.post("/api/connect")
@@ -1033,7 +1636,7 @@ async def disconnect() -> dict[str, Any]:
 async def history_devices(search: str = Query(default="", max_length=100)) -> dict[str, Any]:
     try:
         return await asyncio.to_thread(manager.packet_history.devices, search)
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise HTTPException(status_code=500, detail=f"Could not read packet history: {exc}") from exc
 
 
@@ -1041,7 +1644,7 @@ async def history_devices(search: str = Query(default="", max_length=100)) -> di
 async def history_fields(device_key: str = Query(min_length=1, max_length=512)) -> dict[str, Any]:
     try:
         return {"fields": await asyncio.to_thread(manager.packet_history.fields, device_key)}
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise HTTPException(status_code=500, detail=f"Could not read packet history: {exc}") from exc
 
 
@@ -1053,9 +1656,51 @@ async def history_series(
 ) -> dict[str, Any]:
     try:
         points = await asyncio.to_thread(manager.packet_history.series, device_key, field, time_range)
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise HTTPException(status_code=500, detail=f"Could not read packet history: {exc}") from exc
-    return {"points": points, "storage_path": str(manager.packet_history.path)}
+    settings = manager.packet_history.settings
+    storage_path = str(manager.packet_history.path) if settings["storage"] == "json" else (
+        f"PostgreSQL · {settings['host']}:{settings['port']}/{settings['database']}"
+    )
+    return {"points": points, "storage_path": storage_path}
+
+
+@app.get("/api/history/packets")
+async def history_packets(
+    device_key: str = Query(min_length=1, max_length=512),
+    start_at: datetime = Query(...),
+    end_at: datetime = Query(...),
+    before_at: datetime | None = Query(default=None),
+    before_id: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=100, ge=1, le=100),
+) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(
+            manager.packet_history.search_packets,
+            device_key,
+            start_at,
+            end_at,
+            before_at,
+            before_id,
+            limit,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"Could not search packet history: {exc}") from exc
+
+
+@app.post("/api/history/clear")
+async def clear_history(payload: HistoryClearRequest, request: Request) -> dict[str, Any]:
+    require_local_request(request)
+    try:
+        removed = await asyncio.to_thread(
+            manager.packet_history.clear,
+            payload.clear_all,
+            payload.start_at,
+            payload.end_at,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"Could not clear packet history: {exc}") from exc
+    return {"deleted": removed, "settings": manager.packet_history.public_settings()}
 
 
 @app.get("/api/events")
