@@ -5,6 +5,11 @@
 
 ![Airwave RF monitoring dashboard](src/screenshots/Screenshot%201.jpg)
 
+<p align="center">
+  <img src="src/screenshots/app%20settings.jpg" alt="Airwave app settings and PostgreSQL connection" width="49%">
+  <img src="src/screenshots/history.jpg" alt="Airwave packet history, graph, and search" width="49%">
+</p>
+
 Airwave is a small web dashboard for live [`rtl_433`](https://github.com/merbanan/rtl_433) decodes. Point it at an RTL-SDR, either a remote `rtl_tcp` server or a dongle plugged into the same machine, and it shows decoded sensor packets as they arrive. It also saves them so you can graph readings over time.
 
 Airwave runs `rtl_433` on the machine hosting the web server and streams its JSON output to the browser.
@@ -90,7 +95,7 @@ ipconfig getifaddr en0   # macOS (Wi-Fi; try en1 for Ethernet)
 
 If the page doesn't load from another machine, check that the server's firewall allows the port.
 
-> **Security:** Airwave has no login. Anyone who can reach the page can start and stop captures and connect the server to any `rtl_tcp` address they enter. Only expose it on a trusted network.
+> **Security:** Airwave has no login. Anyone who can reach the page can start and stop captures and connect the server to any `rtl_tcp` address they enter. App settings, history sync, and deletion are restricted to local browser connections, but live history and receiver controls remain available to network clients. Only expose it on a trusted network.
 
 ### Settings
 
@@ -130,7 +135,9 @@ You can set these before connecting, or change them during a capture with **Appl
 
 ## History
 
-Every decoded packet is appended to a JSON Lines file:
+The **History** tab lists saved devices and graphs their numeric readings over the last hour, 24 hours, 7 days, 30 days, or all time. Select a device and measurement to view the graph. Use **Find packets** below it to choose a date/time range and explicitly search that device's saved packets; searches run only when you click **Search packets**, and older results can be loaded on demand. **Clear data** below the graph deletes packets by date range or clears the selected destination, after confirmation.
+
+JSON Lines is the default history destination. Each decoded packet is appended to a local `.jsonl` file:
 
 | OS | Location |
 |---|---|
@@ -138,7 +145,17 @@ Every decoded packet is appended to a JSON Lines file:
 | Linux | `${XDG_DATA_HOME:-~/.local/share}/airwave/packets.jsonl` |
 | Windows | `%LOCALAPPDATA%\Airwave\packets.jsonl` |
 
-Set `AIRWAVE_DATA_DIR` to store it elsewhere. Open the **History** tab to search saved devices, pick a numeric reading (temperature, humidity and so on), and graph it over the last hour, 24 hours, 7 days, 30 days or all time. Devices are sorted by packet count.
+Set `AIRWAVE_DATA_DIR` to store it elsewhere. Open the green **App settings** button to see the file path and current size, turn packet-history saving on or off, and choose JSON Lines or PostgreSQL. Turning saving off keeps packets in the live view but does not write history.
+
+To connect PostgreSQL:
+
+1. Install and start PostgreSQL. In **App settings**, select **PostgreSQL database**.
+2. Click **Scan local** to look for instances on ports 5432–5439, or enter the host and port yourself. Enter the database name and username, then its password.
+3. To make a new database, select **Create database if it does not exist** (the account needs permission); otherwise enter an existing database. Airwave creates its packet-history table and timestamp index when settings are saved.
+4. Choose the connection-security option and click **Save settings**. Encrypted connections are required by default; certificate/host verification is available, and unencrypted connections are limited to localhost. The password is stored in the OS credential manager, not Airwave's settings file.
+5. To copy existing JSONL history, save the PostgreSQL settings, then click **Sync JSON to database**. Sync adds records not already present (matching their saved timestamp and packet contents), skips existing/repeated records, and never overwrites database entries. The JSONL file is retained.
+
+Changing the destination affects future packets only; it does not delete or automatically migrate history. After choosing PostgreSQL, use the sync button whenever you want to import JSONL history. History settings, sync, and deletion require opening Airwave through a local browser connection.
 
 ## Bias-tee power
 
@@ -159,12 +176,12 @@ Bias-tee is off by default. It sends DC power to the antenna port for an LNA, an
 The version number lives in the `VERSION` file.
 
 
-## History and Graphing data
-
-Open the **History** tab to search saved devices, select one of its numeric measurements, and graph the values over the last hour, 24 hours, 7 days, 30 days, or all saved history. The device list is sorted by the number of recorded packets.
-
 ## Bias Tee
 
 Bias-tee power starts requested OFF. The switch uses the `rtl_433` tuner setting to request bias-tee power directly for USB or through RTL-TCP command `0x0e` remotely. Changing it briefly restarts capture, and disconnect makes a best-effort OFF request. RTL-TCP does not report the physical bias-tee state, so use a compatible server build and verify the LNA and RF path are suitable before enabling power. The ON action requires confirmation in the interface.
 
 The web server binds to loopback by default. Keep it local unless you intentionally configure network access and protect the interface; it can start a receiver process for the host and port entered in the page.
+
+## License
+
+Copyright (C) 2026 Chamiyeah. Airwave is distributed under the GNU General Public License v3.0; see [LICENSE](./LICENSE).

@@ -21,10 +21,10 @@ jobs:
           - name: Windows x64
             os: windows-latest
             binary: build/pyinstaller/dist/Airwave.exe
-          - name: macOS arm64
+          - name: macOS Apple Silicon
             os: macos-latest
             binary: build/pyinstaller/dist/Airwave.app/Contents/MacOS/Airwave
-          - name: macOS x64
+          - name: macOS intel
             os: macos-15-intel
             binary: build/pyinstaller/dist/Airwave.app/Contents/MacOS/Airwave
           - name: Linux x64
@@ -73,6 +73,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: assets
@@ -82,4 +84,4 @@ jobs:
         with:
           name: Airwave ${{ github.ref_name }}
           files: assets/*
-          generate_release_notes: true
+          body_path: CHANGELOG.md
